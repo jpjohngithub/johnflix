@@ -526,9 +526,10 @@ function proxyVideoStream(targetUrl, clientReq, clientRes, redirectsLeft = 6, hd
 
   const lib = parsed.protocol === 'https:' ? https : http;
   const isHakuna = /hakunaymatata\.com|mzfi\.me|stravo\.site/i.test(targetUrl);
+  const isFenix = /zunderflix\.lat|fenixflix\.fenixhub\.online/i.test(targetUrl);
   const headers = {
-    'User-Agent': isHakuna
-      ? 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+    'User-Agent': (isHakuna || isFenix)
+      ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
       : 'Stremio/4.4.168 (Lavf/58.76.100)',
     'Accept': '*/*',
     'Connection': 'keep-alive'
@@ -536,8 +537,9 @@ function proxyVideoStream(targetUrl, clientReq, clientRes, redirectsLeft = 6, hd
   if (isHakuna) {
     headers['Referer'] = 'https://mzfi.me/';
     headers['Origin'] = 'https://mzfi.me';
-  } else if (/zunderflix\.lat|fenixflix\.fenixhub\.online/i.test(targetUrl)) {
-    headers['Referer'] = 'https://zunderflix.lat/';
+  } else if (isFenix) {
+    // Referer do próprio provedor dispara o bloqueio anti-ataque (403).
+    headers['Referer'] = 'https://site-johnflix.netlify.app/';
   } else if (/tiktokcdn\.live|dadinhodetapioca/i.test(targetUrl)) {
     headers['Referer'] = 'https://dadinhodetapioca.fun/play/discoverychannel.html';
   }
@@ -663,10 +665,10 @@ async function proxyHlsRequest(targetUrl, clientReq, clientRes, hdrParam = '') {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
-    const headers = { 'User-Agent': 'Mozilla/5.0 JohnFlix', Accept: '*/*' };
+    const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', Accept: '*/*' };
     if (clientReq.headers.range) headers.Range = clientReq.headers.range;
     if (/hakunaymatata\.com|mzfi\.me/i.test(target.hostname)) headers.Referer = 'https://mzfi.me/';
-    if (/zunderflix\.lat|fenixflix/i.test(target.hostname)) headers.Referer = 'https://zunderflix.lat/';
+    if (/zunderflix\.lat|fenixflix/i.test(target.hostname)) headers.Referer = 'https://site-johnflix.netlify.app/';
     Object.assign(headers, decodeProxyHeaders(hdrParam));
     const upstream = await fetch(target, { method: clientReq.method === 'HEAD' ? 'HEAD' : 'GET', headers, redirect: 'follow', signal: controller.signal });
     const contentType = upstream.headers.get('content-type') || '';

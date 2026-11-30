@@ -650,7 +650,8 @@ async function hlsProxyHandler(request, url) {
     fh.Referer = 'https://dadinhodetapioca.fun/play/discoverychannel.html';
   }
   if (/zunderflix\.lat|fenixflix/i.test(t.hostname)) {
-    fh.Referer = 'https://zunderflix.lat/';
+    // Referer do próprio provedor dispara o bloqueio anti-ataque (403).
+    fh.Referer = 'https://site-johnflix.netlify.app/';
   }
   Object.assign(fh, decodeProxyHeaders(hdrParam));
   const range = request.headers.get('range');

@@ -72,17 +72,18 @@ export default async (request, context) => {
     for (let i = 0; i < 6; i++) {
       const isArchive = currentUrl.includes('archive.org');
       const isHakuna = /hakunaymatata\.com|mzfi\.me|stravo\.site/i.test(currentUrl);
+      const isFenix = /zunderflix\.lat|fenixflix\.fenixhub\.online/i.test(currentUrl);
+      const browserUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
       const fetchHeaders = new Headers({
-        'User-Agent': (isArchive || isHakuna)
-          ? 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
-          : 'Stremio/4.4.168 (Lavf/58.76.100)',
+        'User-Agent': (isArchive || isHakuna || isFenix) ? browserUA : 'Stremio/4.4.168 (Lavf/58.76.100)',
         'Accept': '*/*'
       });
       if (isHakuna) {
         fetchHeaders.set('Referer', 'https://mzfi.me/');
         fetchHeaders.set('Origin', 'https://mzfi.me');
-      } else if (/zunderflix\.lat|fenixflix\.fenixhub\.online/i.test(currentUrl)) {
-        fetchHeaders.set('Referer', 'https://zunderflix.lat/');
+      } else if (isFenix) {
+        // FenixFlix/ZunderFlix bloqueiam (403 anti-ataque) quando o Referer é o próprio site.
+        fetchHeaders.set('Referer', 'https://site-johnflix.netlify.app/');
       } else if (/tiktokcdn\.live|dadinhodetapioca/i.test(currentUrl)) {
         fetchHeaders.set('Referer', 'https://dadinhodetapioca.fun/play/discoverychannel.html');
       }

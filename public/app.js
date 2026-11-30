@@ -3930,7 +3930,7 @@
         <span class="stream-play-ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg></span>
       `;
 
-      card.addEventListener('click', () => launchCloudPlayer(stream));
+      card.addEventListener('click', () => playStreamManually(stream));
       el.streamsList.appendChild(card);
     });
   }
@@ -4920,6 +4920,12 @@
     el.cloudVideo.onstalled = null;
   }
 
+  function playStreamManually(stream) {
+    state.autoPlayTesting = false;
+    clearTimeout(autoPlayTestingTimer);
+    launchCloudPlayer(stream, false);
+  }
+
   function launchCloudPlayer(stream, isAutoFailover = false) {
     state.currentStream = stream;
     if (!isAutoFailover) {
@@ -5493,7 +5499,7 @@
         e.stopPropagation();
         showToast(canPlayNow ? `Conectando: ${s.serverLabel}` : `Torrent P2P (${s.addonName}): requer Stremio/P2P`);
         el.playerServerDrawer.classList.add('hidden');
-        launchCloudPlayer(s, false);
+        playStreamManually(s);
       });
       el.playerDrawerList.appendChild(item);
     });
