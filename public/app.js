@@ -5469,8 +5469,9 @@
     drawerStreams.forEach((s) => {
       const isCurrent = Boolean(state.currentStream && (
         state.currentStream === s
-        || (s.proxyUrl && state.currentStream.proxyUrl === s.proxyUrl)
-        || (s.infoHash && state.currentStream.infoHash === s.infoHash && s.addonId === state.currentStream.addonId)
+        || (s.addonId === state.currentStream.addonId
+          && s.serverLabel === state.currentStream.serverLabel
+          && getStreamKey(s) === getStreamKey(state.currentStream))
       ));
       const canPlayNow = isStreamPlayableNow(s);
       const item = document.createElement('div');
