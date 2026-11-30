@@ -532,7 +532,7 @@ function normalizeStream(rawStream, addon) {
       || streamUrl.includes('fenixtv.fenixhub.online/proxy')
       || streamUrl.includes('fenixtv.fenixhub.online/direct.m3u8');
     if (isDash) return null;
-    if (/^http:\/\//i.test(streamUrl) || /fenixflix\.fenixhub\.online|zunderflix\.lat|hd\.plavio\.site|free\.flixnest\.app|hakunaymatata\.com|mzfi\.me|animesfhd\.net|pixel-sus-4k-image\.com|stravo\.site/i.test(streamUrl)) {
+    if (/^http:\/\//i.test(streamUrl) || /hd\.plavio\.site|free\.flixnest\.app|hakunaymatata\.com|mzfi\.me|animesfhd\.net|pixel-sus-4k-image\.com|stravo\.site/i.test(streamUrl)) {
       requiresProxy = true;
     }
     if (isHls) {

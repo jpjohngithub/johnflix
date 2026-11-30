@@ -912,7 +912,7 @@ function normalizeStream(rawStream, addon) {
       || /[?&](?:format|type)=hls\b/i.test(streamUrl)
       || /\/hls(?:\/|\?|$)/i.test(streamUrl)
       || /hybrows\.workers\.dev|zunderflix\.lat|fenixtv\.fenixhub\.online\/(?:proxy|direct\.m3u8)/i.test(streamUrl);
-    if (/^http:\/\//i.test(streamUrl) || /fenixflix\.fenixhub\.online|zunderflix\.lat|hd\.plavio\.site|free\.flixnest\.app|hakunaymatata\.com|mzfi\.me|animesfhd\.net|pixel-sus-4k-image\.com|stravo\.site/i.test(streamUrl)) {
+    if (/^http:\/\//i.test(streamUrl) || /hd\.plavio\.site|free\.flixnest\.app|hakunaymatata\.com|mzfi\.me|animesfhd\.net|pixel-sus-4k-image\.com|stravo\.site/i.test(streamUrl)) {
       requiresProxy = true;
     }
     playType = isHls ? 'hls' : 'direct';
