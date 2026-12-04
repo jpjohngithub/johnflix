@@ -4821,6 +4821,8 @@
     failoverCount++;
     if (failoverCount > 4) {
       failoverCount = 0;
+      state.autoPlayTesting = false;
+      clearTimeout(autoPlayTestingTimer);
       el.playerLoaderTitle.textContent = 'Servidor instável ou conexão lenta';
       el.playerLoaderSub.textContent = 'Toque em "Alternar Servidor" abaixo para escolher outra fonte manualmente.';
       if (el.playerLoaderSwitchBtn) el.playerLoaderSwitchBtn.classList.remove('hidden');
@@ -5237,7 +5239,6 @@
     el.cloudVideo.onplaying = () => {
       playbackStarted = true;
       state.autoPlayTesting = false;
-      failoverCount = 0;
       clearTimeout(autoPlayTestingTimer);
       clearTimeout(playerStallTimer);
       clearTimeout(playerBufferStallTimer);
@@ -5339,6 +5340,7 @@
           if (el.cloudVideo.muted) showUnmuteBanner();
         }).catch((err) => {
           if (state.currentStream !== stream) return;
+          if (err && err.name === 'AbortError') return;
           if (err && err.name === 'NotAllowedError') {
             // Mobile / Safari strict autoplay policy fallback: start muted and show unmute pill
             el.cloudVideo.muted = true;
@@ -5362,7 +5364,8 @@
     const primaryDirectSrc = (preferProxy && stream.proxyUrl) ? stream.proxyUrl : (stream.directUrl || stream.proxyUrl);
     const startedViaProxy = Boolean((preferProxy && stream.proxyUrl) || !stream.directUrl);
     retrySourceOrNext = (forceFailover = false) => {
-      if (!forceFailover && stream.playType === 'direct' && !startedViaProxy && !proxyFallbackTried && stream.directUrl && stream.proxyUrl && stream.directUrl !== stream.proxyUrl) {
+      const isForced = forceFailover === true;
+      if (!isForced && stream.playType === 'direct' && !startedViaProxy && !proxyFallbackTried && stream.directUrl && stream.proxyUrl && stream.directUrl !== stream.proxyUrl) {
         proxyFallbackTried = true;
         el.cloudVideo.onerror = () => tryNextWorkingStream(stream, false);
         el.cloudVideo.src = stream.proxyUrl;
@@ -5370,7 +5373,7 @@
         startVideoPlayback();
         return;
       }
-      tryNextWorkingStream(stream, forceFailover);
+      tryNextWorkingStream(stream, isForced);
     };
 
     if (isHls) {
