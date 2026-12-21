@@ -414,7 +414,7 @@ function isBadSubServer(rawStream) {
   const hasSource = Boolean(rawStream.url || rawStream.infoHash);
   if (!hasSource || /cloudflare-terms-of-service-abuse/i.test(u)) return true;
   if (/bigtits|porn|xxx|erotic|adult\b|sex\b|sample\.mp4|fake[_-]?stream/i.test(`${u} ${t}`)) return true;
-  if (/\b(?:cinejoy|netmirror|multimovies|cinezo|farah|4khdhub)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
+  if (/\b(?:cinejoy|netmirror|multimovies|cinezo|4khdhub)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
   if (/\b(?:fcxmb\.com|flonub\.com)\b/i.test(u)) return true;
   if (/requer autentica[cç][aã]o|login necess[aá]rio|m[eé]todo n[aã]o autorizado|try the paid tier|go premium/i.test(t) && !rawStream.url) return true;
   const isPromo = /\[official trailer\]|play trailer|open in stremio|install stremio/i.test(t);
@@ -771,7 +771,7 @@ exports.handler = async (event) => {
         .filter((e) => ['fenixflix', 'plaviohd', 'framextv', 'brazuca', 'torrentio', 'torrentio_br', 'nightknight', 'magneto', 'micoleao', 'bestcine', 'froststream', 'ehtudo'].includes(e.addon.id) && Array.isArray(e.rawStreams))
         .flatMap((e) => (e.rawStreams || []).filter((s) => !isBadSubServer(s)));
 
-      const fallbackCap = isFast ? 60 : 250;
+      const fallbackCap = isFast ? 30 : 80;
       const cloneForAddon = (selected, addonName) => {
         const cleanBrand = addonName.replace(/\s*4K\b/ig, '').trim();
         return selected.map((s) => {
