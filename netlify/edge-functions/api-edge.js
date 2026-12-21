@@ -1501,8 +1501,8 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const fullCacheKey = `streams:v32:full:${type}:${decodedId}`;
-      const fastCacheKey = `streams:v32:fast:${type}:${decodedId}`;
+      const fullCacheKey = `streams:v33:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:v33:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
       const cachedFull = getEdgeCache(fullCacheKey);
@@ -1640,13 +1640,13 @@ export default async (request) => {
       });
 
       if (isFast) {
-        const fastCoreIds = new Set(['fenixflix', 'framextv', 'brazuca', 'torrentio', 'plaviohd', 'magneto', 'micoleao', 'torrentio_br', 'nightknight']);
+        const fastCoreIds = new Set(['fenixflix', 'brazuca', 'torrentio', 'micoleao', 'torrentio_br']);
         const coreTasks = addonResultsState
           .map((entry, idx) => fastCoreIds.has(entry.addon.id) ? addonTasks[idx] : null)
           .filter(Boolean);
         await Promise.race([
           Promise.all(coreTasks),
-          new Promise((r) => setTimeout(r, 1100))
+          new Promise((r) => setTimeout(r, 500))
         ]);
       } else {
         await Promise.race([
@@ -1747,11 +1747,22 @@ export default async (request) => {
           return 4;
         };
         if (rank(a) !== rank(b)) return rank(a) - rank(b);
-        const isDegraded = (s) => (s.isHindi || /free\.flixnest\.app\/api\/(?:4khdhub|hdhub4u)\//i.test(s.directUrl || '') || /\b(?:cinejoy|netmirror|multimovies|cinezo)\b|dbonline\.tech-cdn\.top/i.test(`${s.serverLabel || ''} ${s.directUrl || ''}`)) ? 1 : 0;
+        const isDegraded = (s) => (s.isHindi || /free\.flixnest\.app\/api\/(?:4khdhub|hdhub4u)\//i.test(s.directUrl || '') || /\b(?:cinejoy|netmirror|multimovies|cinezo|farah)\b|dbonline\.tech-cdn\.top/i.test(`${s.serverLabel || ''} ${s.rawTitle || ''} ${s.directUrl || ''}`)) ? 1 : 0;
         const aDegraded = isDegraded(a);
         const bDegraded = isDegraded(b);
         if (aDegraded !== bDegraded) return aDegraded - bDegraded;
         if (a.isDub !== b.isDub) return a.isDub ? -1 : 1;
+        const subSpeedRank = (s) => {
+          const txt = `${s.serverLabel || ''} ${s.rawTitle || ''}`;
+          if (/\batlas\b/i.test(txt)) return 0;
+          if (/\bbadger\b|\bzeus\b/i.test(txt)) return 1;
+          if (/\bfenixhub\b/i.test(txt)) return 3;
+          return 2;
+        };
+        if (a.playType === 'direct' && b.playType === 'direct') {
+          const sr = subSpeedRank(a) - subSpeedRank(b);
+          if (sr !== 0) return sr;
+        }
         if (a.is4k !== b.is4k) return a.is4k ? 1 : -1;
         return (b.seeds || 0) - (a.seeds || 0);
       };

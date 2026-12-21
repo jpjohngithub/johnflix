@@ -782,13 +782,46 @@
       }, { passive: true });
     }
 
+    let waitingLoaderTimer = null;
+    const cancelWaitingLoader = () => {
+      if (waitingLoaderTimer) {
+        clearTimeout(waitingLoaderTimer);
+        waitingLoaderTimer = null;
+      }
+    };
     el.cloudVideo.addEventListener('waiting', () => {
-      el.playerLoader.classList.remove('hidden');
+      // Never block the screen with the loader while paused (e.g. pausing or scrubbing while paused)
+      if (el.cloudVideo.paused) {
+        cancelWaitingLoader();
+        el.playerLoader.classList.add('hidden');
+        return;
+      }
+      cancelWaitingLoader();
+      // Only show loader if buffering lasts > 650ms so fast seeks feel instant
+      waitingLoaderTimer = setTimeout(() => {
+        waitingLoaderTimer = null;
+        if (!el.cloudVideo.paused && el.cloudVideo.readyState < 3 && !el.playerOverlay.classList.contains('hidden')) {
+          if (el.cloudVideo.currentTime > 0.5 && el.playerLoaderTitle) {
+            el.playerLoaderTitle.textContent = 'Carregando trecho...';
+          }
+          el.playerLoader.classList.remove('hidden');
+        }
+      }, 650);
     });
     el.cloudVideo.addEventListener('playing', () => {
+      cancelWaitingLoader();
+      el.playerLoader.classList.add('hidden');
+    });
+    el.cloudVideo.addEventListener('seeked', () => {
+      cancelWaitingLoader();
+      el.playerLoader.classList.add('hidden');
+    });
+    el.cloudVideo.addEventListener('canplaythrough', () => {
+      cancelWaitingLoader();
       el.playerLoader.classList.add('hidden');
     });
     el.cloudVideo.addEventListener('canplay', () => {
+      cancelWaitingLoader();
       el.playerLoader.classList.add('hidden');
       if (state.autoPlayTesting && el.cloudVideo.currentTime > 0) {
         state.autoPlayTesting = false;
@@ -818,6 +851,8 @@
       checkNextEpisodePrompt();
     });
     el.cloudVideo.addEventListener('pause', () => {
+      cancelWaitingLoader();
+      el.playerLoader.classList.add('hidden');
       if (state.currentItem && el.cloudVideo && el.cloudVideo.currentTime > 5 && !state.isResuming) {
         saveContinueWatching(state.currentItem, el.cloudVideo.currentTime, el.cloudVideo.duration, true);
       }
@@ -4978,7 +5013,7 @@
           return;
         }
         tryNextWorkingStream(stream);
-      }, 8500);
+      }, 5500);
     }
 
     if (stream.playType === 'torrent' && stream.proxyUrl) startTorrentTelemetry(stream.infoHash);
@@ -5238,6 +5273,12 @@
       }, 4000);
     };
 
+    el.cloudVideo.onseeking = () => {
+      if (playbackStarted) {
+        resumeApplied = true;
+        state.isResuming = false;
+      }
+    };
     el.cloudVideo.onloadedmetadata = () => { applyResume(); hideLoader(); };
     el.cloudVideo.onloadeddata = () => { applyResume(); hideLoader(); };
     el.cloudVideo.oncanplay = () => { applyResume(); };
@@ -5384,7 +5425,8 @@
     const startedViaProxy = Boolean((preferProxy && stream.proxyUrl) || !stream.directUrl);
     retrySourceOrNext = (forceFailover = false) => {
       const isForced = forceFailover === true;
-      if (!isForced && stream.playType === 'direct' && !startedViaProxy && !proxyFallbackTried && stream.directUrl && stream.proxyUrl && stream.directUrl !== stream.proxyUrl) {
+      const isDatacenterBlockedHost = /fenixhub\.online|zunderflix\.lat/i.test(stream.directUrl || '');
+      if (!isForced && !isDatacenterBlockedHost && stream.playType === 'direct' && !startedViaProxy && !proxyFallbackTried && stream.directUrl && stream.proxyUrl && stream.directUrl !== stream.proxyUrl) {
         proxyFallbackTried = true;
         el.cloudVideo.onerror = () => tryNextWorkingStream(stream, false);
         el.cloudVideo.src = stream.proxyUrl;
@@ -5411,9 +5453,9 @@
           startPosition: resumeAt > 5 ? resumeAt : -1,
           enableWorker: true,
           lowLatencyMode: false,
-          backBufferLength: 15,
-          maxBufferLength: 15,
-          maxMaxBufferLength: 30,
+          backBufferLength: 60,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
           maxBufferSize: 40 * 1000 * 1000,
           maxBufferHole: 0.5,
           startFragPrefetch: true,
