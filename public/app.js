@@ -3151,7 +3151,7 @@
       })
       .then((data) => {
         cacheEntry.settled = true;
-        if (Array.isArray(data?.streams) && data.streams.length > 0) {
+        if (Array.isArray(data?.streams) && data.streams.length > 0 && (fast || !data.hasPending)) {
           cacheEntry.exp = Date.now() + (fast && data.hasPending ? 15 : 60) * 1000;
         } else {
           // Empty/partial results are often caused by a short addon outage. Do not
@@ -3708,13 +3708,15 @@
   function mergeStreamsPayload(prevData, nextData) {
     const serverMap = new Map();
     const order = [];
+    const registerOrder = (id) => { if (id && !order.includes(id)) order.push(id); };
+    for (const a of (state.addons || [])) registerOrder(a.id);
     for (const srv of (prevData?.servers || [])) {
       serverMap.set(srv.addonId, srv);
-      order.push(srv.addonId);
+      registerOrder(srv.addonId);
     }
     for (const srv of (nextData?.servers || [])) {
       const prev = serverMap.get(srv.addonId);
-      if (!prev) order.push(srv.addonId);
+      registerOrder(srv.addonId);
       // Never lose streams that already loaded on the fast pass if a slow addon flakes on the full pass
       if (!prev || srv.count >= prev.count || (prev.count === 0 && srv.status !== 'loading')) {
         serverMap.set(srv.addonId, srv);
@@ -3904,6 +3906,14 @@
       const streamInfoText = [seedsTag, sourceHint].filter(Boolean).join(' · ');
 
       const metaBadges = [];
+      if (stream.quality) {
+        const qCls = stream.is4k ? 'tag-quality tag-quality-4k' : 'tag-quality';
+        metaBadges.push(`<span class="stream-badge-tag ${qCls}">${escapeHtml(stream.quality)}</span>`);
+      }
+      if (stream.audio) {
+        const aCls = stream.isDub ? 'tag-audio tag-audio-dub' : (stream.isEnglishOnly ? 'tag-audio tag-audio-en' : 'tag-audio');
+        metaBadges.push(`<span class="stream-badge-tag ${aCls}">${escapeHtml(stream.audio)}</span>`);
+      }
       if (stream.size) metaBadges.push(`<span class="stream-badge-tag tag-size">💾 ${escapeHtml(stream.size)}</span>`);
       if (stream.hdrTag) metaBadges.push(`<span class="stream-badge-tag tag-hdr">✨ ${escapeHtml(stream.hdrTag)}</span>`);
       if (stream.audioChannels) metaBadges.push(`<span class="stream-badge-tag tag-channels">🔊 ${escapeHtml(stream.audioChannels)}</span>`);
@@ -4998,21 +5008,26 @@
           return;
         }
 
-        // 2. Find matching cloud stream mirror with same audio language
+        // 2. Find matching cloud stream mirror with same audio language (H.264/HLS preferred for universal device support)
+        const isValidCloud = (s) => ['direct', 'hls'].includes(s.playType) && !failedStreamKeys.has(getStreamKey(s));
         const matchCloud = (state.currentStreams || []).find((s) =>
-          ['direct', 'hls'].includes(s.playType) &&
-          !failedStreamKeys.has(getStreamKey(s)) &&
-          Boolean(s.isDub) === Boolean(stream.isDub)
+          isValidCloud(s) && !s.isHevcOrMkv && Boolean(s.isDub) === Boolean(stream.isDub)
         ) || (state.currentStreams || []).find((s) =>
-          ['direct', 'hls'].includes(s.playType) &&
-          !failedStreamKeys.has(getStreamKey(s))
+          isValidCloud(s) && Boolean(s.isDub) === Boolean(stream.isDub)
+        ) || (state.currentStreams || []).find((s) =>
+          isValidCloud(s) && !s.isHevcOrMkv
+        ) || (state.currentStreams || []).find((s) =>
+          isValidCloud(s)
         ) || (state.currentStreams || []).find((s) =>
           ['direct', 'hls'].includes(s.playType)
         );
 
         if (matchCloud) {
-          // Play directly through native video element under the selected server's name
-          const cloudSrc = matchCloud.proxyUrl || matchCloud.directUrl;
+          // Play directly through native video element using direct URL first (avoids datacenter IP blocks on FenixFlix)
+          const mcIsHls = matchCloud.playType === 'hls' || /\.m3u8(?:$|[?#])/i.test(matchCloud.directUrl || matchCloud.proxyUrl || '');
+          const mcIsHttp = Boolean(matchCloud.directUrl && matchCloud.directUrl.startsWith('http://'));
+          const mcPreferProxy = Boolean(mcIsHls || matchCloud.requiresProxy || mcIsHttp);
+          const cloudSrc = (mcPreferProxy && matchCloud.proxyUrl) ? matchCloud.proxyUrl : (matchCloud.directUrl || matchCloud.proxyUrl);
           if (cloudSrc) {
             el.playerLoaderSub.textContent = `${stream.serverLabel} • Conexão estabelecida`;
             if (matchCloud.playType === 'hls' || /\.m3u8(?:$|[?#])/i.test(cloudSrc)) {
@@ -5189,9 +5204,13 @@
 
             if (mirror) {
               showToast('Dispositivo sem decodificador HEVC. Adaptando para reprodução nativa...');
-              const targetSrc = mirror.proxyUrl || mirror.directUrl;
+              const mIsHls = mirror.playType === 'hls' || /\.m3u8(?:$|[?#])/i.test(mirror.directUrl || mirror.proxyUrl || '');
+              const mIsHttp = Boolean(mirror.directUrl && mirror.directUrl.startsWith('http://'));
+              const mPreferProxy = Boolean(mIsHls || mirror.requiresProxy || mIsHttp);
+              const targetSrc = (mPreferProxy && mirror.proxyUrl) ? mirror.proxyUrl : (mirror.directUrl || mirror.proxyUrl);
               if (targetSrc) {
                 state.currentStream = mirror;
+                renderPlayerDrawer();
                 if (el.playerLoaderSub) el.playerLoaderSub.textContent = `${mirror.serverLabel} • Modo Compatível`;
                 if (mirror.playType === 'hls' || /\.m3u8(?:$|[?#])/i.test(targetSrc)) {
                   if (el.cloudVideo.canPlayType('application/vnd.apple.mpegurl') && isApple) {
@@ -5360,7 +5379,7 @@
 
     const isHls = stream.playType === 'hls' || /\.m3u8(?:$|[?#])/i.test(stream.directUrl || stream.proxyUrl || '');
     const isHttp = Boolean(stream.directUrl && stream.directUrl.startsWith('http://'));
-    const preferProxy = Boolean(stream.requiresProxy || isApple || isHttp);
+    const preferProxy = Boolean(stream.requiresProxy || isHttp);
     const primaryDirectSrc = (preferProxy && stream.proxyUrl) ? stream.proxyUrl : (stream.directUrl || stream.proxyUrl);
     const startedViaProxy = Boolean((preferProxy && stream.proxyUrl) || !stream.directUrl);
     retrySourceOrNext = (forceFailover = false) => {
@@ -5481,9 +5500,12 @@
       item.className = `drawer-stream-row${isCurrent ? ' active' : ''}`;
       if (!canPlayNow) item.style.opacity = '0.52';
       const extraMeta = [
+        s.quality || null,
+        s.audio || null,
         s.size ? `💾 ${s.size}` : null,
         s.hdrTag ? `✨ ${s.hdrTag}` : null,
         s.audioChannels ? `🔊 ${s.audioChannels}` : null,
+        s.codec || null,
         s.seeds ? `👤 ${s.seeds}` : null
       ].filter(Boolean).join(' • ');
       const subInfo = extraMeta || (s.playType === 'torrent' ? 'P2P' : '');

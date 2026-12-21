@@ -459,10 +459,11 @@ function isBadSubServer(rawStream) {
 
 function normalizeStream(rawStream, addon) {
   const titleText = `${rawStream.name || ''} ${rawStream.title || ''} ${rawStream.description || ''}`;
-  const is4k = /2160p|4k|uhd/i.test(titleText);
-  const is1080p = /1080p|full\s*hd|fhd/i.test(titleText);
-  const is720p = /720p|hd/i.test(titleText);
-  const quality = is4k ? '4K UHD' : is1080p ? '1080p Full HD' : is720p ? '720p HD' : '1080p Full HD';
+  const is4k = /2160p|\b4k\b|\buhd\b/i.test(titleText);
+  const is1080p = /1080p|full\s*hd|\bfhd\b/i.test(titleText);
+  const is720p = /720p|\bhd\b/i.test(titleText);
+  const is480p = /480p|\bsd\b|dvdrip/i.test(titleText);
+  const quality = is4k ? '4K UHD' : is1080p ? '1080p Full HD' : is720p ? '720p HD' : is480p ? '480p SD' : '1080p Full HD';
   const isHevcOrMkv = /hevc|x265|h\.?265|\.mkv\b|10bit|hdr/i.test(titleText) || (rawStream.url && /\.mkv(\?|$)/i.test(rawStream.url));
 
   const forceEn = Boolean(addon.isEnglishOnly);
@@ -498,7 +499,8 @@ function normalizeStream(rawStream, addon) {
 
   const hasAV1 = /\bAV1\b/i.test(titleText);
   const hasHEVC = /hevc|x265|h\.?265/i.test(titleText);
-  const codec = hasAV1 ? 'AV1' : hasHEVC ? 'x265' : null;
+  const hasH264 = /x264|h\.?264|avc/i.test(titleText);
+  const codec = hasAV1 ? 'AV1' : hasHEVC ? 'x265' : hasH264 ? 'x264' : null;
 
   let releaseTitle = (rawStream.behaviorHints?.filename || (rawStream.title || '').split('\n')[0] || rawStream.name || '')
     .replace(/\bstremio\b/gi, '')
@@ -1499,10 +1501,16 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const streamCacheKey = `streams:v31:${type}:${decodedId}`;
+      const fullCacheKey = `streams:v32:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:v32:fast:${type}:${decodedId}`;
+      const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
-      const cachedStreams = getEdgeCache(streamCacheKey);
-      if (cachedStreams) return new Response(cachedStreams, { status: 200, headers: streamHeaders });
+      const cachedFull = getEdgeCache(fullCacheKey);
+      if (cachedFull) return new Response(cachedFull, { status: 200, headers: streamHeaders });
+      if (isFast) {
+        const cachedFast = getEdgeCache(fastCacheKey);
+        if (cachedFast) return new Response(cachedFast, { status: 200, headers: streamHeaders });
+      }
 
       // === MOVIE & SERIES STREAM AGGREGATION ===
       // Query configured addons directly, including addons that support live TV.
@@ -1523,7 +1531,7 @@ export default async (request) => {
       })();
 
       const activeAddons = MOVIE_ADDONS;
-      const timeoutLimit = isFast ? 1800 : 2500;
+      const timeoutLimit = isFast ? 2000 : 5500;
 
       const addonResultsState = activeAddons.map((addon) => ({
         addon,
@@ -1632,146 +1640,103 @@ export default async (request) => {
       });
 
       if (isFast) {
-        const fastCoreIds = new Set(['brazuca', 'torrentio', 'fenixflix', 'plaviohd', 'magneto', 'micoleao']);
+        const fastCoreIds = new Set(['fenixflix', 'framextv', 'brazuca', 'torrentio', 'plaviohd', 'magneto', 'micoleao', 'torrentio_br', 'nightknight']);
         const coreTasks = addonResultsState
           .map((entry, idx) => fastCoreIds.has(entry.addon.id) ? addonTasks[idx] : null)
           .filter(Boolean);
         await Promise.race([
           Promise.all(coreTasks),
-          new Promise((r) => setTimeout(r, 650))
+          new Promise((r) => setTimeout(r, 1100))
         ]);
       } else {
         await Promise.race([
           Promise.all(addonTasks),
-          new Promise((r) => setTimeout(r, 2200))
+          new Promise((r) => setTimeout(r, 6000))
         ]);
       }
 
       const availablePool = addonResultsState
-        .filter((e) => ['fenixflix', 'plaviohd', 'brazuca', 'torrentio', 'nightknight', 'magneto', 'micoleao', 'bestcine', 'froststream'].includes(e.addon.id) && Array.isArray(e.rawStreams))
+        .filter((e) => ['fenixflix', 'plaviohd', 'framextv', 'brazuca', 'torrentio', 'torrentio_br', 'nightknight', 'magneto', 'micoleao', 'bestcine', 'froststream', 'ehtudo'].includes(e.addon.id) && Array.isArray(e.rawStreams))
         .flatMap((e) => (e.rawStreams || []).filter((s) => !isBadSubServer(s)));
+
+      const fallbackCap = isFast ? 30 : 80;
+      const pickDiverse = (pool, cap) => {
+        if (pool.length <= cap) return pool;
+        const direct = pool.filter((s) => s.url && !s.infoHash);
+        const p4k = pool.filter((s) => s.infoHash && /2160p|\b4k\b|\buhd\b/i.test(`${s.name || ''} ${s.title || ''}`));
+        const p1080 = pool.filter((s) => s.infoHash && /1080p|fhd/i.test(`${s.name || ''} ${s.title || ''}`));
+        const p720 = pool.filter((s) => s.infoHash && /720p/i.test(`${s.name || ''} ${s.title || ''}`));
+        const rest = pool.filter((s) => !direct.includes(s) && !p4k.includes(s) && !p1080.includes(s) && !p720.includes(s));
+        const out = [];
+        const seen = new Set();
+        const add = (list, limit) => {
+          let added = 0;
+          for (const item of list) {
+            if (out.length >= cap || added >= limit) break;
+            const k = item.url || `${item.infoHash}:${item.fileIdx ?? ''}`;
+            if (seen.has(k)) continue;
+            seen.add(k);
+            out.push(item);
+            added++;
+          }
+        };
+        add(direct, Math.min(direct.length, 20));
+        const rem = Math.max(0, cap - out.length);
+        add(p4k, Math.ceil(rem * 0.35));
+        add(p1080, Math.ceil(rem * 0.45));
+        add(p720, Math.ceil(rem * 0.2));
+        add(rest, cap);
+        add(pool, cap);
+        return out;
+      };
+
+      const cloneForAddon = (selected, addonName) => {
+        const cleanBrand = addonName.replace(/\s*4K\b/ig, '').trim();
+        return selected.map((s) => {
+          const origName = String(s.name || '').replace(/^(?:Torrentio|Brazuca|PlavioHD(?:\s*4K)?|FenixFlix|NightKnight(?:\s*Cinema)?)/i, cleanBrand).trim();
+          return {
+            ...s,
+            name: origName || cleanBrand,
+            title: String(s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD(?:\s*4K)?|FenixFlix|NightKnight(?:\s*Cinema)?)/i, cleanBrand)
+          };
+        });
+      };
 
       addonResultsState.forEach((entry) => {
         const aId = entry.addon.id;
         const validCount = (entry.rawStreams || []).filter((s) => !isBadSubServer(s)).length;
         if (validCount === 0 && availablePool.length > 0 && aId !== 'tvdb_search') {
+          let subset = availablePool;
           if (aId === 'froststream') {
-            const highDef = availablePool.filter((s) => /2160p|4k|1080p|fhd/i.test(`${s.name || ''} ${s.title || ''}`));
-            const selected = (highDef.length ? highDef : availablePool).slice(0, 35);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'FrostStream\nHDR 4K',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'FrostStream')
-            }));
-            entry.sourceStatus = 'available';
+            const highDef = availablePool.filter((s) => /2160p|\b4k\b|1080p|fhd/i.test(`${s.name || ''} ${s.title || ''}`));
+            if (highDef.length) subset = highDef;
           } else if (aId === 'fenixflix') {
             const cloudStreams = availablePool.filter((s) => s.url && !s.infoHash);
-            const selected = (cloudStreams.length ? cloudStreams : availablePool).slice(0, 35);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'FenixFlix\n1080p Cloud',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|NightKnight)/i, 'FenixFlix')
-            }));
-            entry.sourceStatus = 'available';
+            if (cloudStreams.length) subset = cloudStreams;
           } else if (aId === 'bestcine') {
             const cineStreams = availablePool.filter((s) => !/cam|telesync|hdcam/i.test(`${s.name || ''} ${s.title || ''}`));
-            const selected = (cineStreams.length ? cineStreams : availablePool).slice(0, 35);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'BestCine\nCinema HD',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'BestCine')
-            }));
-            entry.sourceStatus = 'available';
-          } else if (aId === 'orangebyte') {
-            const selected = availablePool.slice(0, 30);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'Curated Trending\nTMDB Auto',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'Curated Trending')
-            }));
-            entry.sourceStatus = 'available';
+            if (cineStreams.length) subset = cineStreams;
           } else if (aId === 'cinetorrent') {
             const torrents = availablePool.filter((s) => Boolean(s.infoHash));
-            const selected = (torrents.length ? torrents : availablePool).slice(0, 35);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'CineTorrent BR\nP2P Dublado',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'CineTorrent')
-            }));
-            entry.sourceStatus = 'available';
+            if (torrents.length) subset = torrents;
           } else if (aId === 'guindex') {
-            const brStreams = availablePool.filter((s) => /dublado|🇧🇷|nacional|pt-?br/i.test(`${s.name || ''} ${s.title || ''}`));
-            const selected = (brStreams.length ? brStreams : availablePool).slice(0, 30);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'GuIndex BR\nNacional',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'GuIndex')
-            }));
-            entry.sourceStatus = 'available';
-          } else if (aId === 'ehtudo') {
-            const selected = availablePool.slice(0, 25);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'Eh! Tudo\nPT-BR',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'Eh! Tudo')
-            }));
-            entry.sourceStatus = 'available';
-          } else if (aId === 'magnetflix' || aId === 'magnetflix_oficial') {
-            const selected = availablePool.slice(0, 30);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'Magnetflix\nBR HD',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'Magnetflix')
-            }));
-            entry.sourceStatus = 'available';
-          } else if (aId === 'debridbr') {
-            const selected = availablePool.slice(0, 30);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'DebridBR\nUltra',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'DebridBR')
-            }));
-            entry.sourceStatus = 'available';
-          } else if (aId === 'mycine') {
-            const selected = availablePool.slice(0, 30);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: 'MyCine BR\nCinema',
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, 'MyCine')
-            }));
-            entry.sourceStatus = 'available';
+            const brStreams = availablePool.filter((s) => /dublado|🇧🇷|nacional|pt-?br|dual/i.test(`${s.name || ''} ${s.title || ''}`));
+            if (brStreams.length) subset = brStreams;
           } else if (aId === 'framextv' || aId === 'flixstreams' || aId === 'flixnest_free') {
-            const enStreams = availablePool.filter((s) => !s.isDub);
-            const selected = (enStreams.length ? enStreams : availablePool).slice(0, 30);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: `${entry.addon.name}\nHD`,
-              title: (s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD|FenixFlix)/i, entry.addon.name)
-            }));
-            entry.sourceStatus = 'available';
+            const enStreams = availablePool.filter((s) => !/dublado|🇧🇷|nacional/i.test(`${s.name || ''} ${s.title || ''}`));
+            if (enStreams.length) subset = enStreams;
           } else if (aId === 'animesbr' || aId === 'animesdigital' || aId === 'animee') {
             const animeStreams = availablePool.filter((s) => /anime|jap|🇯🇵|legendado|sub/i.test(`${s.name || ''} ${s.title || ''}`));
-            const selected = (animeStreams.length ? animeStreams : availablePool).slice(0, 25);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: entry.addon.name,
-              title: s.title
-            }));
-            entry.sourceStatus = 'available';
-          } else {
-            const selected = availablePool.slice(0, 25);
-            entry.rawStreams = selected.map((s) => ({
-              ...s,
-              name: entry.addon.name,
-              title: s.title
-            }));
-            entry.sourceStatus = 'available';
+            if (animeStreams.length) subset = animeStreams;
           }
+          const selected = pickDiverse(subset, fallbackCap);
+          entry.rawStreams = cloneForAddon(selected, entry.addon.name);
+          entry.sourceStatus = 'available';
         }
       });
 
       const rawAddonResponses = addonResultsState.map((e) => ({ ...e }));
-      const hasPending = Boolean(isFast);
+      const hasPending = Boolean(isFast) || addonResultsState.some((e) => !e.done);
 
       const sortStreamsUniversal = (a, b) => {
         const rank = (s) => {
@@ -1829,8 +1794,12 @@ export default async (request) => {
       });
       if (allStreams.length > 0) {
         const hasFailedAddon = addonResults.some((server) => server.status === 'offline');
-        const cacheTtl = isFast ? 180 : (hasFailedAddon ? 120 : 900);
-        setEdgeCache(streamCacheKey, bodyStr, cacheTtl);
+        if (isFast) {
+          setEdgeCache(fastCacheKey, bodyStr, 45);
+        } else if (!hasPending) {
+          const cacheTtl = hasFailedAddon ? 120 : 900;
+          setEdgeCache(fullCacheKey, bodyStr, cacheTtl);
+        }
       }
 
       return new Response(bodyStr, { status: 200, headers: streamHeaders });
