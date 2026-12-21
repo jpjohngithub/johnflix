@@ -1501,8 +1501,8 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const fullCacheKey = `streams:v33:full:${type}:${decodedId}`;
-      const fastCacheKey = `streams:v33:fast:${type}:${decodedId}`;
+      const fullCacheKey = `streams:v34:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:v34:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
       const cachedFull = getEdgeCache(fullCacheKey);
@@ -1577,7 +1577,7 @@ export default async (request) => {
             try {
               const tbData = await fetchJson(`https://torrentio.strem.fun/providers=micoleaodublado,comando,bludv,lapumia,ondebaixa/stream/${type}/${encodedId}.json`, isFast ? 2200 : 3800).catch(() => null);
               if (Array.isArray(tbData?.streams)) {
-                streams = tbData.streams.slice(0, 35).map(s => ({
+                streams = tbData.streams.slice(0, isFast ? 60 : 250).map(s => ({
                   ...s,
                   name: 'Magneto',
                   title: (s.title || '').replace(/^Torrentio/i, 'Magneto')
@@ -1602,7 +1602,7 @@ export default async (request) => {
             try {
               const tbData = await fetchJson(`https://torrentio.strem.fun/providers=micoleaodublado/stream/${type}/${encodedId}.json`, isFast ? 2200 : 3800).catch(() => null);
               if (Array.isArray(tbData?.streams)) {
-                streams = tbData.streams.slice(0, 35).map(s => ({
+                streams = tbData.streams.slice(0, isFast ? 60 : 250).map(s => ({
                   ...s,
                   name: 'Mico-Leão Dublado',
                   title: (s.title || '').replace(/^Torrentio/i, 'Mico-Leão')
@@ -1659,7 +1659,7 @@ export default async (request) => {
         .filter((e) => ['fenixflix', 'plaviohd', 'framextv', 'brazuca', 'torrentio', 'torrentio_br', 'nightknight', 'magneto', 'micoleao', 'bestcine', 'froststream', 'ehtudo'].includes(e.addon.id) && Array.isArray(e.rawStreams))
         .flatMap((e) => (e.rawStreams || []).filter((s) => !isBadSubServer(s)));
 
-      const fallbackCap = isFast ? 30 : 80;
+      const fallbackCap = isFast ? 60 : 250;
       const pickDiverse = (pool, cap) => {
         if (pool.length <= cap) return pool;
         const direct = pool.filter((s) => s.url && !s.infoHash);

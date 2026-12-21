@@ -771,7 +771,7 @@ exports.handler = async (event) => {
         .filter((e) => ['fenixflix', 'plaviohd', 'framextv', 'brazuca', 'torrentio', 'torrentio_br', 'nightknight', 'magneto', 'micoleao', 'bestcine', 'froststream', 'ehtudo'].includes(e.addon.id) && Array.isArray(e.rawStreams))
         .flatMap((e) => (e.rawStreams || []).filter((s) => !isBadSubServer(s)));
 
-      const fallbackCap = isFast ? 30 : 80;
+      const fallbackCap = isFast ? 60 : 250;
       const cloneForAddon = (selected, addonName) => {
         const cleanBrand = addonName.replace(/\s*4K\b/ig, '').trim();
         return selected.map((s) => {
