@@ -1640,7 +1640,7 @@ export default async (request) => {
       });
 
       if (isFast) {
-        const fastCoreIds = new Set(['fenixflix', 'brazuca', 'torrentio', 'micoleao', 'torrentio_br']);
+        const fastCoreIds = new Set(['fenixflix', 'framextv', 'brazuca', 'torrentio', 'plaviohd', 'magneto', 'micoleao', 'torrentio_br', 'nightknight']);
         const coreTasks = addonResultsState
           .map((entry, idx) => fastCoreIds.has(entry.addon.id) ? addonTasks[idx] : null)
           .filter(Boolean);
