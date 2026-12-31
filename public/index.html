@@ -1,317 +1,232 @@
-<!DOCTYPE html>
-<html lang="pt-BR" data-nav-style="both">
+<!doctype html>
+<html lang="pt-BR" data-nav-style="text">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
-  <title>JOHNFLIX</title>
-  <link rel="icon" type="image/png" href="https://i.postimg.cc/658mZkCk/Create-page-icon-from-typography-202608161616.png" />
-  <link rel="apple-touch-icon" href="https://i.postimg.cc/658mZkCk/Create-page-icon-from-typography-202608161616.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0a12" />
+  <meta name="description" content="Descubra filmes e séries, organize suas playlists e continue de onde parou no JohnFlix." />
+  <title>JohnFlix — Filmes e séries</title>
+  <link rel="icon" type="image/png" href="/art/johnflix.png" sizes="64x64" />
+  <link rel="apple-touch-icon" href="/art/johnflix-touch.png" sizes="180x180" />
+  <link rel="preload" as="font" href="/fonts/Manrope.woff2" type="font/woff2" crossorigin />
+  <link rel="preload" as="image" href="/art/tt15239678-1080.webp" media="(max-width: 760px)" fetchpriority="high" />
+  <link rel="preload" as="image" href="/art/tt15239678-1920.webp" media="(min-width: 761px)" fetchpriority="high" />
   <link rel="dns-prefetch" href="https://images.metahub.space" />
-  <link rel="dns-prefetch" href="https://fenixflix.fenixhub.online" />
-  <link rel="dns-prefetch" href="https://v3-cinemeta.strem.io" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261120_nodl_v1" />
-  <script>
-    (function () {
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function (regs) {
-          for (var r of regs) r.unregister();
-        }).catch(function () {});
-      }
-      if ('caches' in window) {
-        caches.keys().then(function (names) {
-          for (var n of names) caches.delete(n);
-        }).catch(function () {});
-      }
-      function purge() {
-        document.querySelectorAll(
-          '#liveTrafficBtn, #footerTrafficBtn, #trafficModal, .live-traffic-pill, .live-dot-pulse, .modal-traffic, [id*="traffic" i], [class*="traffic" i]'
-        ).forEach(function (el) {
-          if (el && el.parentNode) el.parentNode.removeChild(el);
-        });
-      }
-      purge();
-      document.addEventListener('DOMContentLoaded', purge);
-      window.addEventListener('load', purge);
-      try {
-        var obs = new MutationObserver(purge);
-        obs.observe(document.documentElement, { childList: true, subtree: true });
-      } catch (e) {}
-    })();
-  </script>
+  <link rel="dns-prefetch" href="https://image.tmdb.org" />
+  <link rel="stylesheet" href="/styles.css?v=cinema1" />
+  <script defer src="/selection.js?v=cinema1"></script>
+  <script defer src="/app.js?v=cinema1"></script>
 </head>
 <body>
-  <!-- Site Intro Splash Animation -->
-  <div class="site-intro-splash" id="siteIntroSplash" aria-hidden="true">
-    <div class="intro-splash-glow"></div>
-    <div class="intro-splash-center">
-      <div class="intro-splash-logo">
-        <span class="brand-word">John<span class="brand-flix">Flix</span></span>
-      </div>
-      <div class="intro-splash-bar"><div class="intro-splash-bar-fill"></div></div>
-    </div>
-  </div>
-
-  <!-- Ambient Background Glows -->
-  <div class="ambient-glow glow-1"></div>
-  <div class="ambient-glow glow-2"></div>
-
-  <!-- Top Navigation Header -->
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="icon-library">
+    <defs>
+      <symbol id="i-house" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-movie" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M3 9h18m-11 0L7 4m10 5-3-5"/></symbol>
+      <symbol id="i-series" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8"/></symbol>
+      <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m16.4 7.6-2.9 5.9-5.9 2.9 2.9-5.9z"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="7.7"/><path d="m16.5 16.5 5 5"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.5a8.6 8.6 0 0 1-9 8.5 10 10 0 0 1-4.2-1L2.5 20.5l1.6-4.7a8.6 8.6 0 0 1-1.1-4.3 8.8 8.8 0 0 1 17.5 0Z"/><path d="M8 10h7.5M8 13.5h4.5"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="7" rx="2"/><rect x="2.5" y="14" width="19" height="7" rx="2"/><path d="M6 6.5h.6M6 17.5h.6"/></symbol>
+      <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M4 12h17"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M5.2 4.4c0-1.9 1.8-2.7 3.2-1.9l12.1 7.6c1.4.9 1.4 2.9 0 3.8L8.4 21.5c-1.4.8-3.2 0-3.2-1.9Z"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.4v.2" stroke-width="2.2"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 5h6l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M12 11v5m-2.5-2.5h5"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h16M3 12h8M3 18h8m7-6v9m-4.5-4.5h9"/></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M10.8 1c1 7.1 2.6 9 9.9 10.7-7.3 1.2-8.9 3.1-9.9 11-1.3-7.9-3-9.8-10.4-11C7.8 10 9.5 8.1 10.8 1ZM20 0c.5 3 .9 3.5 4 4-3.1.5-3.5 1-4 4-.5-3-.9-3.5-4-4 3.1-.5 3.5-1 4-4Z"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M10.9 2.4a1.2 1.2 0 0 1 2.2 0l2.45 5.2 5.8.7a1.2 1.2 0 0 1 .7 2.06l-4.27 4 1.12 5.7a1.2 1.2 0 0 1-1.75 1.3L12 18.48l-5.15 2.88a1.2 1.2 0 0 1-1.75-1.3l1.12-5.7-4.27-4a1.2 1.2 0 0 1 .7-2.06l5.8-.7Z"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l3.5 2.5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8.4 8.4 0 1 0-.7 6M20 4v6h-6"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6m-10 4L20 4M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M11 4 6 8H3v8h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
+    </defs>
+  </svg>
+  <a class="skip-link" href="#mainContent">Ir para o conteúdo</a>
   <header class="navbar" id="navbar">
     <div class="nav-left">
-      <a href="/" class="brand" id="brandLogo">
-        <span class="brand-word">John<span class="brand-flix">Flix</span></span>
-      </a>
-
-      <nav class="nav-links">
-        <button class="nav-link active" data-filter="all" title="Início">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-          <span class="nav-text">Início</span>
+      <a href="/" class="brand" id="brandLogo"><span class="brand-word">John<span class="brand-flix">Flix</span></span></a>
+      <nav class="nav-links" aria-label="Menu principal">
+        <button class="nav-link active" data-filter="all" aria-label="Início" title="Início" aria-current="page">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-house"/></svg><span class="nav-text">Início</span>
         </button>
-        <button class="nav-link" data-filter="movie" title="Filmes">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2" ry="2"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>
-          <span class="nav-text">Filmes</span>
+        <button class="nav-link" data-filter="movie" aria-label="Filmes" title="Filmes">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-movie"/></svg><span class="nav-text">Filmes</span>
         </button>
-        <button class="nav-link" data-filter="series" title="Séries">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>
-          <span class="nav-text">Séries</span>
+        <button class="nav-link" data-filter="series" aria-label="Séries" title="Séries">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-series"/></svg><span class="nav-text">Séries</span>
         </button>
-        <button class="nav-link" data-filter="mylist" title="Minha Lista">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-          <span class="nav-text">Minha Lista</span>
-          <span class="badge-count hidden" id="myListCount">0</span>
+        <button class="nav-link" data-filter="explore" aria-label="Explorar" title="Explorar">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-compass"/></svg><span class="nav-text">Explorar</span>
         </button>
-        <button class="nav-link" data-filter="customize" title="Configurações">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span class="nav-text">Configurações</span>
+        <button class="nav-link" data-filter="mylist" aria-label="Minha lista" title="Minha lista">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bookmark"/></svg><span class="nav-text">Minha lista</span><span class="badge-count hidden" id="myListCount"></span>
         </button>
       </nav>
     </div>
-
     <div class="nav-right">
-      <div class="search-box" id="searchBox">
-        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-        </svg>
-        <input type="text" id="searchInput" placeholder="Títulos, gêneros..." autocomplete="off" />
-        <button class="search-clear hidden" id="searchClear" title="Limpar">&times;</button>
+      <div class="search-box" id="searchBox" role="search">
+        <button id="searchToggle" aria-label="Buscar" aria-expanded="false" aria-controls="searchInput" title="Buscar (/)"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg></button>
+        <input type="search" id="searchInput" placeholder="Buscar filmes e séries" aria-label="Buscar filmes e séries" autocomplete="off" enterkeyhint="search" />
+        <button class="search-clear hidden" id="searchClear" aria-label="Limpar busca"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
       </div>
-
-      <button class="btn btn-sm btn-glass btn-suggestions-nav" id="openSuggestionsBtn" title="Mural de Sugestões">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15">
-          <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>
-        </svg>
-        <span>Sugestões</span>
-      </button>
-
-      <button class="nav-subtle-icon" id="openServersBtn" title="Servidores Conectados">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/>
-          <circle cx="6" cy="6.5" r="1" fill="currentColor"/><circle cx="6" cy="17.5" r="1" fill="currentColor"/>
-        </svg>
-      </button>
-
-      <button type="button" class="btn btn-sm btn-glass hidden" id="exitVaultModeBtn" style="border-color:rgba(244,63,94,0.55);color:#fda4af;">Sair da Área Restrita</button>
+      <button class="nav-icon" id="openSuggestionsBtn" title="Mural da comunidade" aria-label="Mural da comunidade"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat"/></svg></button>
+      <button type="button" class="btn btn-sm btn-glass hidden" id="exitVaultModeBtn">Sair da área restrita</button>
+      <div class="profile-menu" id="profileMenu">
+        <button class="profile-toggle" id="profileToggle" aria-label="Meu perfil" aria-controls="navUserMenu" aria-expanded="false">
+          <span class="avatar" id="profileAvatar"></span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>
+        </button>
+        <div class="profile-popover hidden" id="navUserMenu">
+          <div class="profile-summary">
+            <span class="avatar" id="menuAvatar"></span>
+            <div><strong id="profileName">Meu perfil</strong><small>Neste dispositivo</small></div>
+          </div>
+          <button id="navCustomizeBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-tune"/></svg>Perfil e aparência</button>
+          <button id="navPlaylistsBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder"/></svg>Minhas playlists</button>
+          <button id="openServersBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-server"/></svg>Servidores</button>
+          <button id="menuSuggestionsBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat"/></svg>Mural da comunidade</button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <!-- Main Content Container -->
-  <main id="mainContent">
-    <!-- Hero Billboard Banner -->
-    <section class="hero trailer-focus" id="heroBanner">
-      <div class="hero-backdrop" id="heroBackdrop"></div>
-      <div class="hero-trailer-wrap" id="heroTrailerWrap"></div>
+  <main id="mainContent" tabindex="-1">
+    <section class="hero" id="heroBanner" aria-label="Destaques" aria-roledescription="carrossel">
+      <div class="hero-backdrop" id="heroBackdrop" aria-hidden="true"></div>
       <div class="hero-vignette"></div>
-
       <div class="hero-main-layout">
         <div class="hero-content" id="heroContentBox">
-          <div class="hero-brand-wrap">
-            <img class="hero-logo hidden" id="heroLogo" alt="" crossorigin="anonymous" />
-            <h1 class="hero-title hidden" id="heroTitle"></h1>
-          </div>
+          <div class="hero-eyebrow"><span class="feature-mark" aria-hidden="true"></span><span id="heroFeaturedTag">Em destaque</span></div>
+          <h1 class="hero-title" id="heroTitle" aria-live="polite" aria-atomic="true"></h1>
           <div class="hero-meta" id="heroMeta"></div>
           <p class="hero-desc" id="heroDesc"></p>
-
           <div class="hero-actions">
-            <button class="btn btn-primary btn-hero-play" id="heroPlayBtn">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
-              <span>Assistir</span>
-            </button>
-            <button class="btn btn-glass btn-hero-info" id="heroInfoBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-              </svg>
-              <span>Detalhes</span>
-            </button>
-            <button class="btn btn-icon-only" id="heroBookmarkBtn" title="Minha Lista">
-              <svg id="heroBookmarkIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-            </button>
-            <button class="btn btn-icon-only" id="heroPlaylistBtn" title="Salvar em Playlist">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+            <button class="btn btn-primary btn-hero-play" id="heroPlayBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-play"/></svg><span>Assistir agora</span></button>
+            <button class="btn btn-glass btn-hero-info" id="heroInfoBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-info"/></svg><span>Detalhes</span></button>
+            <button class="btn btn-glass btn-icon-only" id="heroBookmarkBtn" title="Minha lista" aria-label="Minha lista" aria-pressed="false">
+              <svg class="icon" id="heroBookmarkIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"></svg>
             </button>
           </div>
         </div>
-
-        <aside class="hero-recs-dock" aria-label="Destaques Recomendados">
-          <div class="hero-recs-head">
-            <div class="hero-recs-title-group">
-              <span class="hero-recs-kicker">SELEÇÃO DO DIA</span>
-              <span class="hero-recs-counter" id="heroSlideCounter">01 / 10</span>
-            </div>
-            <div class="hero-recs-controls">
-              <button class="hero-focus-btn" id="heroFocusBtn" title="Exibir mais informações e recomendações" aria-label="Informações a mais">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
-                </svg>
-                <span>Informações a mais</span>
-              </button>
-              <button class="hero-mute-btn hidden" id="heroMuteBtn" title="Ativar/Desativar som do trailer" aria-label="Som do trailer">
-                <svg id="heroMuteIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                  <line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
-                </svg>
-              </button>
-              <span class="hero-age-chip" id="heroAgeChip">16</span>
-              <div class="hero-recs-nav">
-                <button class="hero-step-btn" id="heroPrevBtn" aria-label="Anterior">&#10094;</button>
-                <button class="hero-step-btn" id="heroNextBtn" aria-label="Próximo">&#10095;</button>
-              </div>
-            </div>
-          </div>
+        <div class="hero-carousel" role="group" aria-label="Escolher destaque">
+          <button class="hero-step-btn" id="heroPrevBtn" aria-label="Destaque anterior"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-prev"/></svg></button>
           <div class="hero-indicators" id="heroIndicators"></div>
-        </aside>
+          <button class="hero-step-btn" id="heroNextBtn" aria-label="Próximo destaque"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-next"/></svg></button>
+        </div>
       </div>
     </section>
+    <div id="libraryHeading" class="library-heading hidden"></div>
 
-    <!-- Search Results Grid (Hidden by default) -->
-    <section class="search-section hidden" id="searchSection">
+    <section class="search-section hidden" id="searchSection" aria-label="Resultados da busca">
       <div class="search-header-card">
         <div class="search-header-top">
           <div class="search-title-group">
-            <span class="search-kicker">PESQUISA GLOBAL</span>
-            <h2 id="searchTitle">Resultados</h2>
+            <span class="eyebrow" id="searchKicker">Busca</span>
+            <h2 id="searchTitle" aria-live="polite">Resultados</h2>
           </div>
-          <button class="btn btn-sm btn-glass search-back-btn" id="closeSearchBtn">Voltar ao Catálogo</button>
+          <button class="btn btn-sm btn-glass" id="closeSearchBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-back"/></svg>Voltar</button>
         </div>
         <div class="search-filter-bar" id="searchFilterBar"></div>
       </div>
       <div class="media-grid" id="searchGrid"></div>
     </section>
 
-    <!-- Continue Watching Row (Dynamic) -->
     <section class="catalog-row hidden" id="continueWatchingRow">
       <div class="row-header">
-        <h2 class="row-title">Continuar Assistindo</h2>
-      </div>
-      <div class="row-slider-wrap">
-        <div class="row-slider" id="continueWatchingSlider"></div>
-      </div>
-    </section>
-
-    <!-- Dynamic Catalog Rows -->
-    <div id="catalogContainer" class="catalog-container"></div>
-
-    <!-- Home Suggestions Banner Bar (Bottom of Home Feed) -->
-    <div class="home-suggestions-bar" id="homeSuggestionsBar">
-      <div class="suggestions-bar-left">
-        <span class="suggestions-pulse-dot"></span>
-        <div class="suggestions-bar-text">
-          <strong>Mural de Sugestões da Comunidade</strong>
-          <p>Peça novos filmes, séries, canais de TV ou sugira melhorias. Todas as ideias aparecem para todo mundo!</p>
+        <h2 class="row-title">Continuar assistindo</h2>
+        <div class="row-nav">
+          <button class="row-nav-btn prev-btn" aria-label="Voltar na fila"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-prev"/></svg></button>
+          <button class="row-nav-btn next-btn" aria-label="Avançar na fila"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-next"/></svg></button>
         </div>
       </div>
-      <button type="button" class="btn btn-primary btn-sm btn-sug-open" id="bannerSuggestionsBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
-        <span>Mural de Sugestões</span>
-      </button>
-    </div>
+      <div class="row-slider" id="continueWatchingSlider"></div>
+    </section>
+
+    <div id="catalogContainer" class="catalog-container"></div>
+    <section class="home-suggestions-bar" id="homeSuggestionsBar">
+      <div class="suggestions-bar-text">
+        <h2>Sentiu falta de algum título?</h2>
+        <p>Deixe seu pedido no mural da comunidade.</p>
+      </div>
+      <button type="button" class="btn btn-glass" id="bannerSuggestionsBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat"/></svg>Abrir mural</button>
+    </section>
   </main>
 
-  <!-- Details & Server Selector Modal -->
-  <div class="modal-backdrop hidden" id="detailsModal">
-    <div class="modal-card">
-      <button class="modal-close" id="closeDetailsBtn" aria-label="Fechar">&times;</button>
-
+  <div class="modal-backdrop hidden" id="detailsModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card details-card">
+      <button class="modal-close" id="closeDetailsBtn" aria-label="Fechar detalhes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
       <div class="modal-hero" id="modalHero">
-        <div class="modal-trailer-wrap" id="modalTrailerWrap"></div>
-        <div class="modal-hero-Vignette"></div>
         <div class="modal-hero-content">
-          <h2 class="modal-title" id="modalTitle">Título</h2>
+          <h2 class="modal-title" id="modalTitle"></h2>
           <div class="modal-meta" id="modalMeta"></div>
-          <p class="modal-desc" id="modalDesc"></p>
-          <div class="modal-cast hidden" id="modalCast"></div>
           <div class="modal-actions-bar">
-            <button class="btn btn-primary modal-play-btn" id="modalPlayBtn">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
-              <span>Assistir</span>
-            </button>
-            <button class="btn btn-glass modal-ghost-btn" id="modalMyListBtn">+ Minha Lista</button>
-            <button class="btn btn-glass modal-ghost-btn" id="modalPlaylistBtn">Playlist</button>
+            <button class="btn btn-primary modal-play-btn" id="modalPlayBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-play"/></svg><span>Assistir</span></button>
+            <button class="btn btn-glass" id="modalMyListBtn">Minha lista</button>
+            <button class="btn btn-glass btn-icon-only" id="modalPlaylistBtn" title="Adicionar à playlist" aria-label="Adicionar à playlist"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-list"/></svg></button>
+            <button class="btn btn-glass hidden" id="modalTrailerBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-movie"/></svg>Trailer</button>
           </div>
         </div>
       </div>
-
       <div class="modal-body">
-        <!-- Series Season & Episode Picker (Only for Series) -->
+        <p class="modal-desc" id="modalDesc"></p>
+        <button class="text-button hidden" id="synopsisToggle" aria-controls="modalDesc" aria-expanded="false">Ler mais</button>
+        <p class="modal-cast hidden" id="modalCast"></p>
         <div class="series-selector hidden" id="seriesSelector">
           <div class="series-header">
             <h3>Episódios</h3>
-            <select id="seasonSelect" class="season-select"></select>
+            <select id="seasonSelect" aria-label="Temporada" class="season-select"></select>
           </div>
           <div class="episodes-grid" id="episodesGrid"></div>
         </div>
-
-        <!-- Streams Panel -->
-        <div class="streams-section">
-          <div class="streams-header">
-            <h3>Servidores &amp; Opções <span class="stream-counter" id="streamCounter">0</span></h3>
-            <div class="stream-filters" id="streamAddonTabs"></div>
+        <details class="streams-section" id="streamPanel">
+          <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-server"/></svg><span>Servidores e fontes</span><span class="stream-counter" id="streamCounter">0</span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg></summary>
+          <div class="stream-filters" id="streamAddonTabs" aria-label="Filtrar por servidor"></div>
+          <div class="source-tools" id="streamTools"></div>
+          <div class="streams-loading hidden" id="streamsLoading" role="status">
+            <div class="spinner-purple"></div><span>Buscando fontes…</span>
           </div>
-
-          <div class="streams-loading hidden" id="streamsLoading">
-            <div class="spinner-purple"></div>
-            <span>Consultando os servidores conectados...</span>
-          </div>
-
           <div class="streams-list" id="streamsList"></div>
-        </div>
-
-        <!-- Modal Recommendations Section -->
+        </details>
         <div class="modal-recs-section hidden" id="modalRecsSection">
-          <div class="modal-recs-header">
-            <h3 class="modal-recs-title">Recomendações</h3>
+          <div class="row-header">
+            <h3>Você também pode gostar</h3>
             <div class="row-nav">
-              <button type="button" class="row-nav-btn" id="modalRecsPrevBtn" title="Anterior" aria-label="Anterior">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-              </button>
-              <button type="button" class="row-nav-btn" id="modalRecsNextBtn" title="Próximo" aria-label="Próximo">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-              </button>
+              <button type="button" class="row-nav-btn" id="modalRecsPrevBtn" aria-label="Recomendações anteriores"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-prev"/></svg></button>
+              <button type="button" class="row-nav-btn" id="modalRecsNextBtn" aria-label="Mais recomendações"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-next"/></svg></button>
             </div>
           </div>
-          <div class="row-slider-wrap">
-            <div class="row-slider" id="modalRecsSlider"></div>
-          </div>
+          <div class="row-slider" id="modalRecsSlider"></div>
         </div>
       </div>
     </div>
   </div>
 
+  <dialog id="trailerDialog" aria-label="Trailer">
+    <div class="trailer-header">
+      <strong id="trailerTitle">Trailer</strong>
+      <a id="trailerLink" target="_blank" rel="noopener noreferrer">YouTube <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-external"/></svg></a>
+      <button class="modal-close" id="closeTrailer" aria-label="Fechar trailer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="modal-trailer-wrap" id="modalTrailerWrap"></div>
+  </dialog>
+
   <!-- Playlist Picker / Creator Modal -->
-  <div class="modal-backdrop hidden" id="playlistModal">
+  <div class="modal-backdrop hidden" id="playlistModal" role="dialog" aria-modal="true" aria-labelledby="playlistTitle">
     <div class="modal-card modal-sm">
-      <button class="modal-close" id="closePlaylistModalBtn">&times;</button>
+      <button class="modal-close" id="closePlaylistModalBtn" aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
       <div class="modal-body">
-        <h2 class="status-modal-title">Salvar em Playlist</h2>
-        <p class="status-modal-sub" id="playlistTargetLabel">Escolha uma playlist ou crie uma nova</p>
+        <h2 class="status-modal-title" id="playlistTitle">Salvar em playlist</h2>
+        <p class="status-modal-sub" id="playlistTargetLabel">Escolha onde guardar este título.</p>
 
         <div class="playlist-create-row">
-          <input type="text" id="newPlaylistNameInput" placeholder="Nome da nova playlist..." maxlength="40" />
+          <input type="text" id="newPlaylistNameInput" aria-label="Nome da playlist" placeholder="Nome da nova playlist..." maxlength="40" />
           <button class="btn btn-sm btn-primary" id="createPlaylistBtn">Criar</button>
         </div>
 
@@ -321,52 +236,51 @@
   </div>
 
   <!-- Discreet Connected Servers Modal -->
-  <div class="modal-backdrop hidden" id="serversModal">
+  <div class="modal-backdrop hidden" id="serversModal" role="dialog" aria-modal="true" aria-labelledby="serversTitle">
     <div class="modal-card modal-sm">
-      <button class="modal-close" id="closeServersModalBtn">&times;</button>
+      <button class="modal-close" id="closeServersModalBtn" aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
       <div class="modal-body">
-        <h2 class="status-modal-title">Servidores Adicionados</h2>
-        <p class="status-modal-sub" style="color:var(--text-muted);font-size:0.84rem;margin-bottom:16px;">Servidores de Filmes e Séries (BR e Inglês) integrados.</p>
+        <h2 class="status-modal-title" id="serversTitle">Servidores</h2>
+        <p class="status-modal-sub">Disponibilidade dos servidores de filmes e séries.</p>
         <div class="servers-modal-list" id="serversModalList"></div>
       </div>
     </div>
   </div>
 
   <!-- Community Suggestions Modal -->
-  <div class="modal-backdrop hidden" id="suggestionsModal">
+  <div class="modal-backdrop hidden" id="suggestionsModal" role="dialog" aria-modal="true" aria-labelledby="suggestionsTitle">
     <div class="modal-card modal-suggestions">
-      <button class="modal-close" id="closeSuggestionsModalBtn">&times;</button>
+      <button class="modal-close" id="closeSuggestionsModalBtn" aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
       <div class="modal-body suggestions-modal-body">
-        <div class="suggestions-header-badge">💡 MURAL DA COMUNIDADE</div>
-        <h2 class="status-modal-title">Central de Pedidos &amp; Sugestões</h2>
-        <p class="status-modal-sub">Peça novos filmes, séries ou reporte problemas. Os pedidos são atualizados em tempo real!</p>
-      </div>
+        <div class="suggestions-header-badge">Comunidade</div>
+        <h2 class="status-modal-title" id="suggestionsTitle">Mural de sugestões</h2>
+        <p class="status-modal-sub">Peça um título ou conte o que podemos melhorar. As publicações são visíveis para todos.</p>
 
       <!-- Suggestion Submission Form -->
       <form class="suggestion-form" id="suggestionForm">
         <div class="suggestion-form-row">
-          <input type="text" id="suggestionAuthorInput" class="suggestion-author-input" placeholder="Seu nome ou apelido (opcional)" maxlength="30" autocomplete="off" />
-          <select id="suggestionCategorySelect" class="suggestion-category-select">
-            <option value="filme">🎬 Filme / Série</option>
-            <option value="melhoria">⚡ Melhoria no Site / Player</option>
-            <option value="bug">🐛 Reportar Erro</option>
-            <option value="geral">💡 Outro</option>
+          <input type="text" id="suggestionAuthorInput" aria-label="Nome ou apelido" class="suggestion-author-input" placeholder="Seu nome ou apelido (opcional)" maxlength="30" autocomplete="off" />
+          <select id="suggestionCategorySelect" aria-label="Categoria" class="suggestion-category-select">
+            <option value="filme">Filme ou série</option>
+            <option value="melhoria">Melhoria no site ou player</option>
+            <option value="bug">Reportar erro</option>
+            <option value="geral">Outro</option>
           </select>
         </div>
 
         <!-- Quick Helper Chips -->
         <div class="sug-quick-helpers">
-          <span class="sug-quick-label">Atalhos rápidos:</span>
-          <button type="button" class="sug-quick-chip" data-quick-cat="filme" data-quick-prefix="Gostaria de ver o filme/série: ">🎬 Pedir Filme/Série</button>
-          <button type="button" class="sug-quick-chip" data-quick-cat="melhoria" data-quick-prefix="Sugestão para o player: ">⚡ Sugerir Melhoria</button>
+          <span class="sug-quick-label">Atalhos</span>
+          <button type="button" class="sug-quick-chip" data-quick-cat="filme" data-quick-prefix="Gostaria de ver o filme/série: ">Pedir um título</button>
+          <button type="button" class="sug-quick-chip" data-quick-cat="melhoria" data-quick-prefix="Sugestão para o player: ">Sugerir melhoria</button>
         </div>
 
         <div class="suggestion-textarea-wrap">
-          <textarea id="suggestionTextInput" class="suggestion-textarea" placeholder="O que você gostaria de ver ou alterar no JohnFlix? Ex: legendas em tal filme, áudio dual..." maxlength="300" required></textarea>
+          <textarea id="suggestionTextInput" aria-label="Seu pedido ou sugestão" class="suggestion-textarea" placeholder="Escreva seu pedido ou sugestão…" maxlength="300" required></textarea>
           <div class="suggestion-form-footer">
             <span class="suggestion-char-count" id="suggestionCharCount">0 / 300</span>
             <button type="submit" class="btn btn-primary btn-sm btn-submit-suggestion" id="submitSuggestionBtn">
-              <span>Enviar Pedido</span>
+              <span>Publicar</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             </button>
           </div>
@@ -376,9 +290,9 @@
       <!-- Sorting & Filter Controls -->
       <div class="sug-controls-bar">
         <div class="sug-sort-tabs" id="sugSortTabs">
-          <button type="button" class="sug-sort-tab active" data-sug-sort="recent">🕒 Recentes</button>
-          <button type="button" class="sug-sort-tab" data-sug-sort="likes">🔥 Mais Apoiados</button>
-          <button type="button" class="sug-sort-tab" data-sug-sort="mine">👤 Meus Pedidos</button>
+          <button type="button" class="sug-sort-tab active" data-sug-sort="recent">Recentes</button>
+          <button type="button" class="sug-sort-tab" data-sug-sort="likes">Mais apoiados</button>
+          <button type="button" class="sug-sort-tab" data-sug-sort="mine">Meus pedidos</button>
         </div>
         <button type="button" class="btn btn-glass btn-xs" id="refreshSuggestionsBtn" title="Atualizar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
@@ -388,28 +302,26 @@
 
       <div class="suggestions-filter-pills" id="suggestionsFilterPills">
         <button type="button" class="sug-pill active" data-sug-filter="all">Todas</button>
-        <button type="button" class="sug-pill" data-sug-filter="filme">🎬 Filmes &amp; Séries</button>
-        <button type="button" class="sug-pill" data-sug-filter="melhoria">⚡ Melhorias</button>
-        <button type="button" class="sug-pill" data-sug-filter="bug">🐛 Erros</button>
+        <button type="button" class="sug-pill" data-sug-filter="filme">Filmes e séries</button>
+        <button type="button" class="sug-pill" data-sug-filter="melhoria">Melhorias</button>
+        <button type="button" class="sug-pill" data-sug-filter="bug">Erros</button>
       </div>
 
         <!-- Live Feed Container -->
         <div class="suggestions-list" id="suggestionsList">
           <div class="streams-loading">
             <div class="spinner-purple"></div>
-            <span>Carregando sugestões em tempo real...</span>
+            <span>Carregando sugestões…</span>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-
-
   <!-- TV Leanback Banner (Active when in TV Mode) -->
   <div class="tv-leanback-banner hidden" id="tvLeanbackBanner">
     <div class="tv-banner-left">
-      <span class="tv-badge">📺 MODO SMART TV</span>
+      <span class="tv-badge">Modo TV</span>
       <span>Código de Pareamento:</span>
       <strong class="tv-pair-display" id="tvBannerPairCode">------</strong>
     </div>
@@ -420,64 +332,57 @@
   </div>
 
   <!-- Fullscreen Cloud Video Player Overlay -->
-  <div class="player-overlay hidden" id="playerOverlay">
+  <div class="player-overlay hidden" id="playerOverlay" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
     <div class="player-topbar" id="playerTopbar">
-      <button class="btn btn-glass btn-sm" id="closePlayerBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <button class="btn btn-glass btn-sm" id="closePlayerBtn" aria-label="Voltar aos detalhes">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-back"/></svg>
         <span>Voltar</span>
       </button>
 
       <div class="player-title-info">
         <h4 id="playerTitle">Reproduzindo</h4>
+        <span id="playerServerBadge"></span>
       </div>
 
       <div class="player-right-controls">
         <div class="torrent-telemetry hidden" id="torrentTelemetry">
           <span id="telemetryPeers">0 peers</span> • <span id="telemetrySpeed">0 KB/s</span>
         </div>
-        <div class="switch-server-wrapper">
-          <button class="btn btn-glass btn-sm player-icon-btn" id="switchServerBtn" title="Servidores e Fontes" aria-label="Fontes">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><circle cx="6" cy="6.5" r="1" fill="currentColor"/><circle cx="6" cy="17.5" r="1" fill="currentColor"/></svg>
-          </button>
-          <div class="sources-arrow-hint hidden" id="sourcesArrowHint" aria-hidden="true">
-            <svg class="hint-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3">
-              <path d="M12 19V5M5 12l7-7 7 7"/>
-            </svg>
-            <span>Fontes</span>
-          </div>
-        </div>
+        <button class="btn btn-glass btn-sm" id="switchServerBtn" title="Servidores e fontes" aria-label="Fontes" aria-controls="playerServerDrawer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-server"/></svg><span>Fontes</span></button>
+        <button class="btn btn-glass btn-sm" id="playerFullscreenBtn" aria-label="Tela cheia" title="Tela cheia"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-expand"/></svg></button>
       </div>
     </div>
 
     <div class="player-stage" id="playerStage">
-      <video id="cloudVideo" controls playsinline webkit-playsinline x-webkit-airplay="allow" preload="auto"></video>
+      <video id="cloudVideo" aria-label="Reprodutor de vídeo" controls playsinline webkit-playsinline x-webkit-airplay="allow" preload="auto"></video>
 
-      <div class="player-loader hidden" id="playerLoader">
+      <div class="player-loader hidden" id="playerLoader" role="status">
         <div class="loader-ring"></div>
         <h3 id="playerLoaderTitle">Carregando...</h3>
         <p id="playerLoaderSub"></p>
-        <div class="player-loader-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px;">
-          <button type="button" class="btn btn-glass btn-sm player-loader-alt-btn hidden" id="playerLoaderSwitchBtn">Escolher Outro Servidor</button>
+        <div class="player-loader-actions">
+          <button type="button" class="btn btn-glass btn-sm player-loader-alt-btn hidden" id="playerLoaderSwitchBtn">Trocar de servidor</button>
         </div>
       </div>
 
       <div class="player-drawer hidden" id="playerServerDrawer">
         <div class="drawer-header">
-          <h4>Fontes Disponíveis</h4>
-          <button id="closeDrawerBtn">&times;</button>
+          <h4>Fontes disponíveis</h4>
+          <button id="closeDrawerBtn" aria-label="Fechar fontes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
         </div>
+        <div class="source-tools" id="drawerTools"></div>
         <div class="drawer-list" id="playerDrawerList"></div>
       </div>
 
       <div class="next-ep-card hidden" id="nextEpCard">
         <div class="next-ep-body">
-          <span class="next-ep-tag">Próximo Episódio</span>
+          <span class="next-ep-tag">Próximo episódio</span>
           <h5 class="next-ep-title" id="nextEpTitle">T1:E2 • Episódio 2</h5>
         </div>
         <div class="next-ep-actions">
           <button class="btn btn-primary btn-sm next-ep-play-btn" id="nextEpPlayBtn">
             <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M5 3l14 9-14 9V3z"/></svg>
-            <span id="nextEpBtnText">Assistir Agora</span>
+            <span id="nextEpBtnText">Assistir agora</span>
           </button>
           <button class="next-ep-close-btn" id="nextEpDismissBtn" title="Dispensar">&times;</button>
         </div>
@@ -485,48 +390,34 @@
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation Bar -->
-  <nav class="mobile-bottom-nav mobile-nav" id="mobileBottomNav">
-    <button class="nav-link mobile-nav-item active" data-filter="all">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-      <span>Início</span>
-    </button>
-    <button class="nav-link mobile-nav-item" data-filter="movie">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-      <span>Filmes</span>
-    </button>
-    <button class="nav-link mobile-nav-item" data-filter="series">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>
-      <span>Séries</span>
-    </button>
-    <button class="nav-link mobile-nav-item" data-filter="mylist">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-      <span>Lista</span>
-    </button>
-    <button class="nav-link mobile-nav-item" data-filter="customize">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      <span>Ajustes</span>
-    </button>
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navegação inferior">
+        <button class="nav-link mobile-nav-item active" data-filter="all" aria-label="Início" title="Início" aria-current="page">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-house"/></svg><span class="nav-text">Início</span>
+        </button>
+        <button class="nav-link mobile-nav-item" data-filter="movie" aria-label="Filmes" title="Filmes">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-movie"/></svg><span class="nav-text">Filmes</span>
+        </button>
+        <button class="nav-link mobile-nav-item" data-filter="series" aria-label="Séries" title="Séries">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-series"/></svg><span class="nav-text">Séries</span>
+        </button>
+        <button class="nav-link mobile-nav-item" data-filter="explore" aria-label="Explorar" title="Explorar">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-compass"/></svg><span class="nav-text">Explorar</span>
+        </button>
+        <button class="nav-link mobile-nav-item" data-filter="mylist" aria-label="Minha lista" title="Minha lista">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bookmark"/></svg><span class="nav-text">Minha lista</span>
+        </button>
   </nav>
 
-  <!-- Toast Notification -->
-  <div class="toast hidden" id="toastNotification"></div>
-
+  <div class="toast hidden" id="toastNotification" role="status" aria-live="polite"></div>
   <footer class="footer">
     <div class="footer-inner">
-      <span class="brand-word">John<span class="brand-flix">Flix</span></span>
+      <a class="brand" href="#mainContent"><span class="brand-word">John<span class="brand-flix">Flix</span></span></a>
       <div class="footer-links">
-        <button class="footer-subtle-btn" id="footerSuggestionsBtn">💡 Sugestões da Comunidade</button>
-        <button class="footer-subtle-btn" id="footerServersBtn">Servidores Conectados</button>
-        <span id="footerCopyright">© 2026 JohnFlix</span>
+        <button id="footerSuggestionsBtn">Mural da comunidade</button>
+        <button id="footerServersBtn">Servidores</button>
+        <span id="footerCopyright">© JohnFlix</span>
       </div>
     </div>
   </footer>
-
-  <script defer src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/webtorrent@latest/webtorrent.min.js"></script>
-  <script defer src="/config.js?v=20261120_native_v2"></script>
-  <script defer src="/vendor/hls.min.js?v=1.7.4"></script>
-  <script defer src="/app.js?v=20261120_title_match_v1"></script>
 </body>
 </html>
