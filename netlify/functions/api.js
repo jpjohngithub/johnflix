@@ -617,6 +617,7 @@ exports.handler = async (event) => {
       if (isM3u8) {
         const text = res.body.toString('utf8').split(/\r?\n/).map((line) => {
           const trimmed = line.trim();
+          if (trimmed.startsWith('#EXTINF')) return `#EXT-X-DISCONTINUITY\n${line}`;
           if (!trimmed || trimmed.startsWith('#')) return line;
           const abs = new URL(trimmed, res.finalUrl).toString();
           return `/.netlify/functions/api/ntc-proxy?url=${encodeURIComponent(abs)}`;
