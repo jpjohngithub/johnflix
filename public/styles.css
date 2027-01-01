@@ -593,9 +593,7 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .tv-row{padding-right:4px;border-radius:12px}
 .tv-row:hover{background:#ffffff08}
 .tv-row:has([data-channel][aria-pressed=true]),.tv-row:has([data-ntc][aria-pressed=true]){background:#6700E624;box-shadow:inset 3px 0 #ba83ff}
-.tv-row [data-channel],.tv-row [data-ntc]{flex:1;text-align:left;gap:12px;min-width:0;padding:12px 10px;font-size:15px;font-weight:750;position:relative}
-.tv-row [data-live=ok] small:after{content:' • Ao vivo';color:#4ade80;font-weight:700}
-.tv-row [data-live=off] small:after{content:' • Offline';color:#f87171;font-weight:700}
+.tv-row [data-channel],.tv-row [data-ntc]{flex:1;text-align:left;gap:12px;min-width:0;padding:12px 10px;font-size:15px;font-weight:750}
 .tv-row b{font-size:12px;font-variant-numeric:tabular-nums;color:#ada5be}
 .tv-row small{display:block;color:#aaa2b9;font-weight:500;margin-top:3px}
 .live-guide p{padding:22px;color:#c6bcd5}

@@ -1718,11 +1718,6 @@
           return;
         }
         failure.hidden = false;
-        if (selectedNTC) {
-          ntcList.querySelectorAll('button[data-ntc]').forEach(b => { if (b.dataset.ntc === selectedNTC[0]) b.dataset.live = 'off'; });
-        } else {
-          buttons.forEach(b => { if (Number(b.dataset.channel) === current) b.dataset.live = 'off'; });
-        }
         status.textContent = 'Sinal indisponível';
         retry.hidden = false;
       };
@@ -1741,11 +1736,6 @@
           filterGuide();
         }
         update('● Ao vivo');
-        if (selectedNTC) {
-          ntcList.querySelectorAll('button[data-ntc]').forEach(b => { if (b.dataset.ntc === selectedNTC[0]) b.dataset.live = 'ok'; });
-        } else {
-          buttons.forEach(b => { if (Number(b.dataset.channel) === current) b.dataset.live = 'ok'; });
-        }
         quality.textContent = video.videoHeight ? video.videoHeight + 'p' : '';
       };
       video.onresize = () => { if (!stopped && video.videoHeight) quality.textContent = video.videoHeight + 'p'; };
