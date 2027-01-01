@@ -1510,10 +1510,20 @@
         const { streams } = await r.json();
         if (token !== generation || abort.signal.aborted) return;
         const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
-        const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
-        if (!stream) throw new Error();
-        const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(stream.url);
-        playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), true);
+        const urls = [...new Set(valid.map(x => x.url).filter(url => /\.m3u8(?:[?#]|$)/i.test(url)))];
+        if (!urls.length && valid[0]) urls.push(valid[0].url);
+        if (!urls.length) throw new Error();
+        const connect = index => {
+          if (token !== generation) return;
+          const rawUrl = urls[index];
+          const playUrl = /\.(?:mp4|m4v|webm)(?:[?#]|$)/i.test(rawUrl)
+            ? rawUrl
+            : '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(rawUrl);
+          const next = index + 1 < urls.length ? () => connect(index + 1)
+            : !attempt && urls.length === 1 ? () => playNTC(entry, 1) : null;
+          playVideo(playUrl, name, false, index, next, true);
+        };
+        connect(0);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
         if (attempt < 1) return playNTC(entry, 1);
@@ -1733,9 +1743,9 @@
         if (stopped) return;
         const muted = video.muted;
         stopLive();
-        if (!attempt && (!isNTC || !recorded)) {
+        if (reconnectChannel && (isNTC ? !recorded : !attempt)) {
           status.textContent = 'Reconectando…';
-          reconnect = setTimeout(() => reconnectChannel(muted), 1200);
+          reconnect = setTimeout(() => reconnectChannel(muted), isNTC ? 100 : 1200);
           stopLive = () => { clearTimeout(reconnect); stopLive = null; };
           return;
         }
@@ -1766,14 +1776,36 @@
       video.onpause = () => update('Pausado');
       video.onerror = fail;
       update('Conectando…', true);
+      let hlsSourceUrl = url;
+      if (isNTC && url.includes('/api/ntc-proxy?')) {
+        try {
+          const probe = await fetch(url, { cache: 'no-store' });
+          if (stopped) return;
+          const directVideo = probe.headers.get('x-ntc-direct-video');
+          if (directVideo) {
+            video.src = directVideo;
+            video.play().catch(err => {
+              if (err.name === 'NotAllowedError') update('Toque em reproduzir');
+              else if (err.name !== 'AbortError') fail();
+            });
+            return;
+          }
+          if (!probe.ok) return fail();
+          const resolvedLive = probe.headers.get('x-ntc-live-url');
+          if (resolvedLive) hlsSourceUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(resolvedLive);
+        } catch {
+          if (!stopped) return fail();
+          return;
+        }
+      }
       const native = video.canPlayType('application/vnd.apple.mpegurl');
-      if (native && (!window.MediaSource || /Apple/.test(navigator.vendor))) video.src = url;
+      if (native && (!window.MediaSource || /Apple/.test(navigator.vendor))) video.src = hlsSourceUrl;
       else {
         if (!window.Hls) await playerLibrary(hlsUrl);
         if (stopped) return;
         if (!window.Hls?.isSupported()) {
           if (!native) return fail();
-          video.src = url;
+          video.src = hlsSourceUrl;
         } else {
         hls = new Hls({
           liveSyncDurationCount: isNTC ? 5 : 3,
@@ -1791,7 +1823,7 @@
             hls.recoverMediaError();
           } else fail();
         });
-        hls.loadSource(url);
+        hls.loadSource(hlsSourceUrl);
         hls.attachMedia(video);
         }
       }

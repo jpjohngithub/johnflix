@@ -549,6 +549,34 @@ function normalizeStream(rawStream, addon) {
 // NTC's public .m3u8 can stay frozen on an old media sequence while the real
 // live playlist keeps advancing on its streaming host. Requesting the .ts
 // variant without following redirects reveals the current live playlist URL.
+function ntcResolveRedirectChain(targetUrl, depth = 0) {
+  return new Promise((resolve) => {
+    if (depth > 5) return resolve(targetUrl);
+    let u;
+    try { u = new URL(targetUrl); } catch { return resolve(targetUrl); }
+    const mod = u.protocol === 'http:' ? require('http') : require('https');
+    const req = mod.request(u, {
+      method: 'GET',
+      rejectUnauthorized: false,
+      headers: { 'User-Agent': 'VLC/3.0.18 LibVLC/3.0.18', Accept: '*/*', Range: 'bytes=0-1' }
+    }, (res) => {
+      const loc = res.headers.location;
+      res.resume();
+      res.destroy();
+      if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
+        try {
+          const next = new URL(loc, u).toString();
+          return resolve(ntcResolveRedirectChain(next, depth + 1));
+        } catch {}
+      }
+      resolve(targetUrl.replace(/^http:\/\/(?=[^/]+\.workers\.dev\/)/i, 'https://'));
+    });
+    req.setTimeout(5000, () => { req.destroy(); resolve(targetUrl); });
+    req.on('error', () => resolve(targetUrl));
+    req.end();
+  });
+}
+
 function ntcResolveLive(targetUrl) {
   return new Promise((resolve) => {
     let u;
@@ -565,6 +593,12 @@ function ntcResolveLive(targetUrl) {
       if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
         try {
           const next = new URL(loc, u);
+          if (/\.(?:mp4|m4v|webm)(?:[?#]|$)/i.test(next.pathname)) return resolve(next.toString());
+          // Providers like z1sv.site map synthetic .ts links to one continuous TS;
+          // switch to the .m3u8 rendition so each sequence fetches a discrete segment.
+          if (/\.ts$/i.test(next.pathname)) {
+            next.pathname = next.pathname.replace(/\.ts$/i, '.m3u8');
+          }
           if (/\.m3u8(?:[?#]|$)/i.test(next.pathname + next.search)) return resolve(next.toString());
         } catch {}
       }
@@ -589,10 +623,6 @@ function ntcProxyFetch(targetUrl, depth = 0) {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const next = new URL(res.headers.location, targetUrl);
-        if (next.protocol === 'https:' && !/(^|\.)ntcstudios\.com\.br$/i.test(next.hostname)) {
-          next.protocol = 'http:';
-          if (next.port === '443') next.port = '';
-        }
         return resolve(ntcProxyFetch(next.toString(), depth + 1));
       }
       const chunks = [];
@@ -650,22 +680,35 @@ exports.handler = async (event) => {
       }
       const resolveLive = /\.m3u8(?:[?#]|$)/i.test(target) && /(^|\.)ntcstudios\.com\.br$/i.test(new URL(target).hostname);
       const liveUrl = resolveLive ? await ntcResolveLive(target) : null;
-      if (resolveLive && !liveUrl) return { statusCode: 503, headers: { ...headers, 'Cache-Control': 'no-store' }, body: 'Live playlist unavailable' };
-      const res = await ntcProxyFetch(liveUrl || target);
+      if (liveUrl && /\.(?:mp4|m4v|webm)(?:[?#]|$)/i.test(new URL(liveUrl).pathname)) {
+        const directUrl = await ntcResolveRedirectChain(liveUrl);
+        return {
+          statusCode: 200,
+          headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Expose-Headers': 'X-NTC-Direct-Video', 'X-NTC-Direct-Video': directUrl },
+          body: `#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-DIRECT-VIDEO:${directUrl}\n`
+        };
+      }
+      let res = liveUrl ? await ntcProxyFetch(liveUrl).catch(() => null) : null;
+      if (!res || res.status !== 200 || !res.body.toString('utf8').includes('#EXTM3U')) {
+        res = await ntcProxyFetch(target);
+      }
       const ct = String(res.headers['content-type'] || '');
       const isM3u8 = /mpegurl/i.test(ct) || /\.m3u8(?:[?#]|$)/i.test(target);
       if (isM3u8) {
-        const playlist = res;
+        const bodyText = res.body.toString('utf8');
+        if (res.status !== 200 || !/^#EXTM3U/m.test(bodyText)) {
+          return { statusCode: 502, headers: { ...headers, 'Cache-Control': 'no-store' }, body: 'Invalid playlist' };
+        }
         const baseUrl = res.finalUrl || liveUrl || target;
-        const text = playlist.body.toString('utf8').split(/\r?\n/).map((line) => {
+        const text = bodyText.split(/\r?\n/).map((line) => {
           const trimmed = line.trim();
           if (!trimmed || trimmed.startsWith('#')) return line;
           const abs = new URL(trimmed, baseUrl).toString();
           return `/.netlify/functions/api/ntc-proxy?url=${encodeURIComponent(abs)}`;
         }).join('\n');
         return {
-          statusCode: playlist.status,
-          headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' },
+          statusCode: res.status,
+          headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Expose-Headers': 'X-NTC-Live-Url', 'X-NTC-Live-Url': baseUrl },
           body: text
         };
       }
