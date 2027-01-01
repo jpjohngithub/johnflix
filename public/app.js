@@ -1308,6 +1308,7 @@
   const networkNames = ['SBT','Record','TV Cultura','RedeTV!','Band'];
   let stopLive;
   function renderLive(container) {
+    playerLibrary(hlsUrl);
     const key = 'jf.tv.favorites';
     let favorites = new Set();
     try { favorites = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch {}
@@ -1416,6 +1417,7 @@
         const logoSrc = logoKey ? `/channels/${logoKey}.webp` : remote;
         const markHtml = `<span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${logoSrc ? `<img src="${escapeHtml(logoSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.replaceWith(document.createTextNode('${escapeHtml(label)}'))">` : escapeHtml(label)}</span>`;
         btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b>${markHtml}<span>${escapeHtml(clean)}<small>${escapeHtml(genre)}</small></span>`;
+        warmOnIntent(btn, () => lookupNTC(id).catch(() => {}));
         btn.onclick = () => playNTC([id, name, genre]);
         const starBtn = document.createElement('button');
         starBtn.className = 'tv-star';
@@ -1462,6 +1464,41 @@
       finally { loadingCatalog = false; }
     }
     loadNTC();
+    const ntcLookups = new Map();
+    function warmOnIntent(button, warm) {
+      if (navigator.connection?.saveData) return;
+      let timer;
+      const schedule = () => { clearTimeout(timer); timer = setTimeout(warm, 160); };
+      const cancel = () => clearTimeout(timer);
+      button.addEventListener('pointerenter', schedule);
+      button.addEventListener('pointerleave', cancel);
+      button.addEventListener('focus', schedule);
+      button.addEventListener('blur', cancel);
+      button.addEventListener('pointerdown', () => { cancel(); warm(); });
+      button.addEventListener('click', cancel);
+    }
+    function lookupNTC(id, retry = false) {
+      const cached = ntcLookups.get(id);
+      if (!retry && cached?.expires > Date.now()) return cached.promise;
+      const api = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
+      const proxy = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(api);
+      const entry = { expires: Date.now() + 15000 };
+      const read = async url => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(4500), cache: 'no-store' });
+        if (!response.ok) throw new Error('Channel lookup failed');
+        const data = await response.json();
+        if (!data.streams?.some(s => /\.m3u8(?:[?#]|$)/i.test(s?.url))) throw new Error('No HLS');
+        return data;
+      };
+      // Only share the channel directory entry. Always load the current live playlist.
+      entry.promise = (retry ? read(proxy) : read(api).catch(() => read(proxy))).catch(error => {
+        if (ntcLookups.get(id) === entry) ntcLookups.delete(id);
+        throw error;
+      });
+      if (ntcLookups.size >= 12) ntcLookups.delete(ntcLookups.keys().next().value);
+      ntcLookups.set(id, entry);
+      return entry.promise;
+    }
     async function playNTC(entry, attempt = 0) {
       const token = ++generation;
       stopLive?.();
@@ -1482,10 +1519,7 @@
       const abort = new AbortController();
       stopLive = () => { abort.abort(); stopLive = null; };
       try {
-        const apiUrl = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
-        const r = await fetch(attempt ? '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(apiUrl) : apiUrl,
-          { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]) });
-        const { streams } = await r.json();
+        const { streams } = await lookupNTC(id, attempt > 0);
         if (token !== generation || abort.signal.aborted) return;
         const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
         const urls = [...new Set(valid.map(x => x.url).filter(url => /\.m3u8(?:[?#]|$)/i.test(url)))];
@@ -1500,7 +1534,7 @@
         connect(0);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
-        if (attempt < 1) return playNTC(entry, 1);
+        ntcLookups.delete(id);
         status.textContent = 'Sinal indisponível';
         failure.hidden = false;
         retry.hidden = false;
@@ -1612,7 +1646,26 @@
       filterGuide();
       guide.scrollTop = regional.scrollTop = 0;
     };
-    buttons.forEach(btn=>btn.onclick = () => tune(Number(btn.dataset.channel)));
+    const connections = new Map();
+    function preconnectChannel(url) {
+      if (!/^https:\/\//.test(url)) return;
+      const origin = new URL(url).origin;
+      if (connections.has(origin)) return;
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.crossOrigin = 'anonymous';
+      link.href = origin;
+      document.head.append(link);
+      connections.set(origin, link);
+      setTimeout(() => { link.remove(); connections.delete(origin); }, 10000);
+    }
+    if (!navigator.connection?.saveData) preconnectChannel('https://ntcstudios.com.br');
+    buttons.forEach(btn => {
+      const index = Number(btn.dataset.channel);
+      const url = liveChannels[index][2];
+      warmOnIntent(btn, () => preconnectChannel(url.startsWith('UC') ? 'https://www.youtube.com' : url));
+      btn.onclick = () => tune(index);
+    });
     async function tune(index, automatic = false, attempt = 0) {
       generation++;
       selectedNTC = null;
@@ -1671,11 +1724,11 @@
           stopLive = null;
         };
         let embed = 'live_stream?channel=' + url;
-        try {
+        if (!attempt) try {
           const response = await fetch('/.netlify/functions/tv-addon/stream/tv/' + url + '.json',
-            {signal: AbortSignal.any([controller.signal,AbortSignal.timeout(4500)])});
+            {signal: AbortSignal.any([controller.signal,AbortSignal.timeout(2200)])});
           const id = (await response.json()).streams?.[0]?.ytId;
-          if (!attempt && /^[a-zA-Z0-9_-]{11}$/.test(id || '')) embed = id + '?rel=0';
+          if (/^[a-zA-Z0-9_-]{11}$/.test(id || '')) embed = id + '?rel=0';
         } catch { /* Use the channel's live embed when the addon is offline. */ }
         if (controller.signal.aborted) return;
         frame.onload = () => {
