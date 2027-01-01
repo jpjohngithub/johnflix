@@ -3200,8 +3200,8 @@
       ? `/api/vault/streams?id=${encodeURIComponent(targetId)}`
       : `/api/streams/${type}/${encodeURIComponent(targetId)}${querySuffix}`;
 
-    const cacheEntry = { promise: null, exp: Number.MAX_SAFE_INTEGER, settled: false };
-    const promise = fetch(url)
+    const cacheEntry = { promise: null, exp: Date.now() + 25000, settled: false };
+    const promise = fetch(url, { signal: AbortSignal.timeout(fast ? 9000 : 22000), cache: 'no-store' })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -3828,7 +3828,24 @@
     try {
       const item = state.currentItem;
       const wantAutoPlay = Boolean(autoPlayFirst || state.pendingAutoPlay);
-      const data = await prefetchStreams(type, targetId, item, { fast: wantAutoPlay });
+      const data = await (async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const d = await prefetchStreams(type, targetId, item, { fast: wantAutoPlay });
+            if (Array.isArray(d?.streams) && d.streams.length > 0) return d;
+            if (attempt === 2) return d;
+          } catch (e) {
+            if (attempt === 2) throw e;
+          }
+          clientStreamsCache.delete(`fast:${type}:${targetId}`);
+          clientStreamsCache.delete(`${type}:${targetId}`);
+          clientStreamsCache.delete(`fast:vault:${targetId}`);
+          clientStreamsCache.delete(`vault:${targetId}`);
+          if (currentLoadTargetId !== targetId || seq !== state.loadSeq) return null;
+          await new Promise((res) => setTimeout(res, 700 * (attempt + 1)));
+        }
+      })();
+      if (!data) return;
       if (currentLoadTargetId !== targetId || seq !== state.loadSeq) return;
       el.streamsLoading.classList.add('hidden');
 
