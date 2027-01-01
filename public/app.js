@@ -1410,9 +1410,9 @@
         btn.setAttribute('aria-pressed', String(selectedNTC?.[0] === id));
         const clean = name.replace(/^(?:BR|PT|US|ES|UK)\s*:\s*/i, '');
         const low = normalize(clean);
-        const logoKey = /sbt/.test(low) ? 'sbt' : /globo/.test(low) ? 'globo' : /record/.test(low) ? 'record' : /band/.test(low) ? 'band' : /cultura/.test(low) ? 'cultura' : /redetv/.test(low) ? 'redetv' : /cnn/.test(low) ? 'cnn' : /jovem\s*pan/.test(low) ? 'jovempan' : /caze/.test(low) ? 'cazetv' : /aparecida/.test(low) ? 'aparecida' : /tv\s*brasil/.test(low) ? 'tvbrasil' : /gazeta/.test(low) ? 'gazeta' : '';
+        const logoKey = /sbt\s*news/.test(low) ? 'sbtnews' : /sbt/.test(low) ? 'sbtnacional' : /record/.test(low) ? 'recordtvsaopaulo' : /cultura/.test(low) ? 'tvcultura' : /redetv/.test(low) ? 'redetvmais' : /rede\s*brasil/.test(low) ? 'redebrasil' : /rede\s*minas/.test(low) ? 'redeminas' : /a\s*critica/.test(low) ? 'tvacritica' : /times\s*brasil/.test(low) ? 'timesbrasil' : '';
         const label = clean.replace(/^TV /i, '').split(/\s+/)[0].slice(0, 6);
-        const markHtml = `<span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${logoKey ? `<img src="/channels/${logoKey}.webp" alt="">` : escapeHtml(label)}</span>`;
+        const markHtml = `<span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${logoKey ? `<img src="/channels/${logoKey}.webp" alt="" onerror="this.replaceWith(document.createTextNode('${escapeHtml(label)}'))">` : escapeHtml(label)}</span>`;
         btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b>${markHtml}<span>${escapeHtml(clean)}<small>${escapeHtml(genre)}</small></span>`;
         btn.onclick = () => playNTC([id, name, genre]);
         const starBtn = document.createElement('button');
@@ -1481,7 +1481,7 @@
       stopLive = () => { abort.abort(); stopLive = null; };
       try {
         const apiUrl = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
-        const r = await fetch(attempt ? '/api/proxy?url=' + encodeURIComponent(apiUrl) : apiUrl,
+        const r = await fetch(attempt ? '/api/proxy-stream?url=' + encodeURIComponent(apiUrl) : apiUrl,
           { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]) });
         const { streams } = await r.json();
         if (token !== generation || abort.signal.aborted) return;
@@ -1489,7 +1489,8 @@
         const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
         if (!stream) throw new Error();
         const needsProxy = attempt > 0 || /^http:\/\//i.test(stream.url);
-        const playUrl = needsProxy ? '/api/proxy?url=' + encodeURIComponent(stream.url) : stream.url;
+        const proxyBase = /\.m3u8(?:[?#]|$)/i.test(stream.url) ? '/api/hls-proxy?url=' : '/api/proxy-stream?url=';
+        const playUrl = needsProxy ? proxyBase + encodeURIComponent(stream.url) : stream.url;
         playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), attempt >= 1);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
