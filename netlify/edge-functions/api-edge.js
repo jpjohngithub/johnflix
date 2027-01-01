@@ -1685,7 +1685,7 @@ export default async (request) => {
         }
         const startedAt = Date.now();
         try {
-          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
+          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, addon.id === 'plaviohd' && !isFast ? 11000 : timeoutLimit);
           entry.rawStreams = Array.isArray(data?.streams) ? data.streams : [];
           if (entry.rawStreams.length === 0 && (addon.id === 'pleiades' || addon.id === 'plaviohd' || addon.id === 'fenixflix' || addon.id === 'debridbr' || addon.id === 'ehtudo') && type !== 'tv') {
             const tmdbId = await tmdbPromise;
@@ -1718,7 +1718,7 @@ export default async (request) => {
       } else {
         await Promise.race([
           Promise.all([...addonTasks, localized]),
-          new Promise((r) => setTimeout(r, 6000))
+          new Promise((r) => setTimeout(r, 11500))
         ]);
       }
 
@@ -1881,7 +1881,7 @@ export default async (request) => {
         }
         const startedAt = Date.now();
         try {
-          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
+          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, addon.id === 'plaviohd' && !isFast ? 11000 : timeoutLimit);
           entry.rawStreams = Array.isArray(data?.streams) ? data.streams : [];
           if (entry.rawStreams.length === 0 && (addon.id === 'froststream' || addon.id === 'pleiades' || addon.id === 'plaviohd' || addon.id === 'fenixflix' || addon.id === 'debridbr' || addon.id === 'ehtudo') && type !== 'tv') {
             const tmdbId = await tmdbPromise;
