@@ -1409,7 +1409,8 @@
         const btn = document.createElement('button');
         btn.dataset.ntc = id;
         btn.setAttribute('aria-pressed', String(selectedNTC?.[0] === id));
-        btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b><span class="tv-badge">NTC</span><span>${escapeHtml(name)}<small>${escapeHtml(genre)}</small></span>`;
+        const label = name.replace(/^TV /i, '').split(/\s+/)[0].slice(0, 6);
+        btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b><span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${escapeHtml(label)}</span><span>${escapeHtml(name)}<small>${escapeHtml(genre)}</small></span>`;
         btn.onclick = () => playNTC([id, name, genre]);
         const starBtn = document.createElement('button');
         starBtn.className = 'tv-star';
