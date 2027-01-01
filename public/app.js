@@ -1200,6 +1200,89 @@
     return section;
   }
 
+
+  const liveChannels = [
+    ['Rede Minas', 'Cultura', 'https://8hzcavccys.zoeweb.tv/redeminas/ngrp:redeminas_all/playlist.m3u8'],
+    ['Rede Brasil', 'Variedades', 'https://redebrasil.nuvemplay.live/hls/stream.m3u8'],
+    ['Times Brasil', 'Negócios', 'https://ssai2-ads.api.leiniao.com/global-adinsertion-api/hls/live/v2/21fdb6dd7491406bba86497a24390a25/playlist.m3u8'],
+    ['TVE RS', 'Rio Grande do Sul', 'https://streaming.procergs.com.br:8443/tve/stve/playlist.m3u8'],
+    ['Cultura Fast', 'Entretenimento', 'https://fpa-gateway.tvcultura.com.br:8181/memfs/606caef0-a290-413d-9f1f-8fcdb3a73831.m3u8'],
+    ['TV UFOP', 'Universitária', 'https://app.tvufop.com.br/hls/tvufop.m3u8']
+  ];
+
+  let stopLive;
+  function renderLive(container) {
+    container.innerHTML = `<section class="live-tv">
+      <h1>TV ao vivo</h1>
+      <div class="live-layout"><div>
+        <div class="live-screen"></div>
+        <div class="live-info"><strong></strong><span role="status"></span>
+          <button hidden class="chip">Reconectar</button></div>
+      </div><div class="live-guide" aria-label="Canais brasileiros">
+        ${liveChannels.map(([name, genre], i) => `<button><b>0${i+1}</b><span>${name}<small>${genre}</small></span></button>`).join('')}
+      </div></div></section>`;
+    const screen = container.querySelector('.live-screen');
+    const status = container.querySelector('[role=status]');
+    const retry = container.querySelector('.live-info button');
+    const buttons = container.querySelectorAll('.live-guide button');
+    async function tune(index, automatic = false) {
+      stopLive?.();
+      const [name, , url] = liveChannels[index];
+      buttons.forEach((btn,i) => btn.setAttribute('aria-pressed', String(index === i)));
+      container.querySelector('.live-info strong').textContent = name;
+      status.textContent = 'Conectando…';
+      retry.hidden = true;
+      retry.onclick = () => tune(index);
+      const video = document.createElement('video');
+      video.controls = video.playsInline = true;
+      video.muted = automatic;
+      video.setAttribute('aria-label', name);
+      screen.replaceChildren(video);
+      let hls, timer, stopped = false;
+      stopLive = () => {
+        stopped = true;
+        clearTimeout(timer);
+        hls?.destroy();
+        video.removeAttribute('src');
+        video.load();
+        stopLive = null;
+      };
+      const fail = () => {
+        if (stopped) return;
+        stopLive();
+        status.textContent = 'Sinal indisponível';
+        retry.hidden = false;
+      };
+      function update(text, pending = false) {
+        if (stopped) return;
+        clearTimeout(timer);
+        status.textContent = text;
+        if (pending) timer = setTimeout(fail, 25000);
+      }
+      video.onplaying = () => update('● Ao vivo');
+      video.onwaiting = () => update('Carregando…', true);
+      video.onpause = () => update('Pausado');
+      video.onerror = fail;
+      update('Conectando…', true);
+      if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = url;
+      else {
+        if (!window.Hls) await playerLibrary(hlsUrl);
+        if (stopped) return;
+        if (!window.Hls?.isSupported()) return fail();
+        hls = new Hls({ backBufferLength: 20, liveSyncDurationCount: 3 });
+        hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail(); });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+      }
+      video.play().catch(err => {
+        if (err.name === 'NotAllowedError') update('Toque em reproduzir');
+        else if (err.name !== 'AbortError') fail();
+      });
+    }
+    buttons.forEach((btn,i) => btn.onclick = () => tune(i));
+    tune(0, true);
+  }
+
   function renderCatalogRows() {
     const container = el.catalogContainer;
     rowObserver?.disconnect();
@@ -1222,8 +1305,11 @@
     renderContinueWatching();
     const existing = state.catalogRows[0] === selection.row && all && !state.isVaultMode && container.dataset.view === 'all'
       && container.querySelector('[data-row="editorial"]');
+    if (filter === 'live' && container.querySelector('.live-tv')) return;
+    stopLive?.();
     container.dataset.view = filter;
     container.replaceChildren();
+    if (filter === 'live') return renderLive(container);
     if (filter === 'explore') return renderExploreView();
     if (filter === 'mylist') return renderMyListHub();
     if (filter === 'customize') return renderCustomizeSection();
@@ -2855,6 +2941,7 @@
   }
 
   function enterSearchView(label) {
+    el.catalogContainer.querySelector('.live-screen video')?.pause();
     if (el.searchSection.classList.contains('hidden')) lastScroll = window.scrollY;
     $('searchKicker').textContent = label;
     document.body.classList.add('subpage');
