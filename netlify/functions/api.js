@@ -408,26 +408,13 @@ function encodeProxyHeaders(hdrObj) {
   }
 }
 
-function isBadVodSource(rawStream) {
-  const u = rawStream.url || '';
-  const t = `${rawStream.name || ''} ${rawStream.title || ''} ${rawStream.description || ''}`;
-  const hasSource = Boolean(rawStream.url || rawStream.infoHash);
-  if (!hasSource || /cloudflare-terms-of-service-abuse/i.test(u)) return true;
-  if (/bigtits|porn|xxx|erotic|adult\b|sex\b|sample\.mp4|fake[_-]?stream/i.test(`${u} ${t}`)) return true;
-  if (/\b(?:cinejoy|netmirror|multimovies|cinezo|4khdhub)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
-  if (/\b(?:fcxmb\.com|flonub\.com)\b/i.test(u)) return true;
-  if (/requer autentica[cç][aã]o|login necess[aá]rio|m[eé]todo n[aã]o autorizado|try the paid tier|go premium/i.test(t) && !rawStream.url) return true;
-  const isPromo = /\[official trailer\]|play trailer|open in stremio|install stremio/i.test(t);
-  return isPromo && !rawStream.url && !rawStream.infoHash;
-}
-
 function isBadSubServer(rawStream) {
   const u = rawStream.url || '';
   const t = `${rawStream.name || ''} ${rawStream.title || ''} ${rawStream.description || ''}`;
   const hasSource = Boolean(rawStream.url || rawStream.infoHash);
   if (!hasSource || /cloudflare-terms-of-service-abuse/i.test(u)) return true;
   if (/bigtits|porn|xxx|erotic|adult\b|sex\b|sample\.mp4|fake[_-]?stream/i.test(`${u} ${t}`)) return true;
-  if (/\b(?:cinejoy|netmirror|multimovies|cinezo)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
+  if (/\b(?:cinejoy|netmirror|multimovies|cinezo|4khdhub)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
   if (/\b(?:fcxmb\.com|flonub\.com)\b/i.test(u)) return true;
   if (/requer autentica[cç][aã]o|login necess[aá]rio|m[eé]todo n[aã]o autorizado|try the paid tier|go premium/i.test(t) && !rawStream.url) return true;
   const isPromo = /\[official trailer\]|play trailer|open in stremio|install stremio/i.test(t);
@@ -577,11 +564,6 @@ function ntcResolveLive(targetUrl) {
       if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
         try {
           const next = new URL(loc, u);
-          // This provider maps every synthetic segment to one continuous TS.
-          // Use its HLS rendition so each sequence number fetches a distinct file.
-          if (next.hostname === 'z1sv.site' && /\.ts$/i.test(next.pathname)) {
-            next.pathname = next.pathname.replace(/\.ts$/i, '.m3u8');
-          }
           if (/\.m3u8(?:[?#]|$)/i.test(next.pathname + next.search)) return resolve(next.toString());
         } catch {}
       }
@@ -606,6 +588,10 @@ function ntcProxyFetch(targetUrl, depth = 0) {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const next = new URL(res.headers.location, targetUrl);
+        if (next.protocol === 'https:' && !/(^|\.)ntcstudios\.com\.br$/i.test(next.hostname)) {
+          next.protocol = 'http:';
+          if (next.port === '443') next.port = '';
+        }
         return resolve(ntcProxyFetch(next.toString(), depth + 1));
       }
       const chunks = [];
@@ -663,17 +649,11 @@ exports.handler = async (event) => {
       }
       const resolveLive = /\.m3u8(?:[?#]|$)/i.test(target) && /(^|\.)ntcstudios\.com\.br$/i.test(new URL(target).hostname);
       const liveUrl = resolveLive ? await ntcResolveLive(target) : null;
-      let res = liveUrl ? await ntcProxyFetch(liveUrl).catch(() => null) : null;
-      // Some channels redirect the TS endpoint to another TS, while their original HLS playlist is live.
-      if (!res || res.status !== 200 || !res.body.toString('utf8').includes('#EXTM3U')) {
-        res = await ntcProxyFetch(target);
-      }
+      if (resolveLive && !liveUrl) return { statusCode: 503, headers: { ...headers, 'Cache-Control': 'no-store' }, body: 'Live playlist unavailable' };
+      const res = await ntcProxyFetch(liveUrl || target);
       const ct = String(res.headers['content-type'] || '');
       const isM3u8 = /mpegurl/i.test(ct) || /\.m3u8(?:[?#]|$)/i.test(target);
       if (isM3u8) {
-        if (res.status !== 200 || !/^#EXTM3U/m.test(res.body.toString('utf8'))) {
-          return { statusCode: 502, headers: { ...headers, 'Cache-Control': 'no-store' }, body: 'Invalid playlist' };
-        }
         const playlist = res;
         const baseUrl = res.finalUrl || liveUrl || target;
         const text = playlist.body.toString('utf8').split(/\r?\n/).map((line) => {
@@ -816,13 +796,11 @@ exports.handler = async (event) => {
     }
 
     const streamMatch = rawPath.match(/^\/api\/streams\/(movie|series|tv)\/(.+)$/);
-    // Movie and episode providers follow f4f03c0 independently of live TV.
-    if (streamMatch && ['movie', 'series'].includes(streamMatch[1])) {
+    if (streamMatch) {
       const [, type, rawId] = streamMatch;
       const decodedId = decodeURIComponent(rawId);
       const encodedId = encodeURIComponent(decodedId);
       const isFast = q.fast === '1';
-      const compact = q.compact === '1';
       const activeAddons = ADDONS;
       const timeoutLimit = isFast ? 2000 : 5500;
 
@@ -839,7 +817,7 @@ exports.handler = async (event) => {
         if (addon.id === 'magneto') {
           try {
             const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, isFast ? 2000 : 2800).catch(() => null);
-            if (Array.isArray(data?.streams) && data.streams.length > 0) rawStreams = data.streams.filter(s => !isBadVodSource(s));
+            if (Array.isArray(data?.streams) && data.streams.length > 0) rawStreams = data.streams.filter(s => !isBadSubServer(s));
           } catch (_) {}
           if (!rawStreams.length) {
             try {
@@ -859,7 +837,7 @@ exports.handler = async (event) => {
         if (addon.id === 'micoleao') {
           try {
             const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, isFast ? 2000 : 2800).catch(() => null);
-            if (Array.isArray(data?.streams) && data.streams.length > 0) rawStreams = data.streams.filter(s => !isBadVodSource(s));
+            if (Array.isArray(data?.streams) && data.streams.length > 0) rawStreams = data.streams.filter(s => !isBadSubServer(s));
           } catch (_) {}
           if (!rawStreams.length) {
             try {
@@ -877,111 +855,6 @@ exports.handler = async (event) => {
           return { addon, rawStreams, sourceStatus, sourceError: null, latencyMs: Date.now() - startedAt };
         }
 
-        try {
-          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
-          if (Array.isArray(data?.streams)) rawStreams = data.streams.filter(s => !isBadVodSource(s));
-          sourceStatus = rawStreams.length ? 'available' : 'empty';
-        } catch (e) {
-          sourceError = String(e?.message || 'upstream error').slice(0, 120);
-        }
-
-        return { addon, rawStreams, sourceStatus, sourceError, latencyMs: Date.now() - startedAt };
-      });
-
-      let rawAddonResponses = [];
-      if (isFast) {
-        const fastCoreIds = new Set(['brazuca', 'torrentio', 'fenixflix', 'plaviohd', 'magneto', 'micoleao']);
-        const coreTasks = activeAddons.map((addon, idx) => fastCoreIds.has(addon.id) ? rawAddonTasks[idx] : null).filter(Boolean);
-        await Promise.race([
-          Promise.all(coreTasks),
-          new Promise((r) => setTimeout(r, 900))
-        ]);
-        rawAddonResponses = await Promise.all(
-          rawAddonTasks.map((p, idx) => {
-            const addon = activeAddons[idx];
-            return Promise.race([
-              p,
-              new Promise((resolve) => setTimeout(() => resolve({ addon, rawStreams: [], sourceStatus: 'loading', sourceError: null, latencyMs: 900 }), 0))
-            ]);
-          })
-        );
-      } else {
-        rawAddonResponses = await Promise.all(rawAddonTasks);
-      }
-
-      const sortStreamsUniversal = (a, b) => {
-        const rank = (s) => {
-          if (s.playType === 'direct' && !s.isHevcOrMkv && !/hd\.plavio\.site\/.*\/extract\//i.test(s.directUrl || '')) return 0;
-          if (s.playType === 'hls') return 1;
-          if (s.playType === 'direct') return 2;
-          if (s.playType === 'torrent' && s.proxyUrl) return 3;
-          return 4;
-        };
-        if (rank(a) !== rank(b)) return rank(a) - rank(b);
-        const isDegraded = (s) => (s.isHindi || /free\.flixnest\.app\/api\/(?:4khdhub|hdhub4u)\//i.test(s.directUrl || '') || /\b(?:cinejoy|netmirror|multimovies|cinezo)\b|dbonline\.tech-cdn\.top/i.test(`${s.serverLabel || ''} ${s.directUrl || ''}`)) ? 1 : 0;
-        const aDegraded = isDegraded(a);
-        const bDegraded = isDegraded(b);
-        if (aDegraded !== bDegraded) return aDegraded - bDegraded;
-        if (a.isDub !== b.isDub) return a.isDub ? -1 : 1;
-        if (a.is4k !== b.is4k) return a.is4k ? 1 : -1;
-        return (b.seeds || 0) - (a.seeds || 0);
-      };
-
-      const addonResults = rawAddonResponses.map(({ addon, rawStreams, sourceStatus, sourceError, latencyMs }) => {
-        const streams = rawStreams
-          .filter((s) => !isBadVodSource(s))
-          .map((s) => normalizeStream(s, addon))
-          .filter((s) => s && (s.proxyUrl || s.directUrl || s.infoHash || s.sourceUrl));
-        streams.sort(sortStreamsUniversal);
-
-        return {
-          addonId: addon.id,
-          addonName: addon.name,
-          badge: addon.badge,
-          color: addon.color,
-          isEnglishOnly: Boolean(addon.isEnglishOnly),
-          status: streams.length ? 'available' : rawStreams.length ? 'filtered' : sourceStatus,
-          sourceError,
-          latencyMs,
-          count: streams.length,
-          streams
-        };
-      });
-
-      const allStreams = addonResults.flatMap((r) => r.streams);
-      allStreams.sort(sortStreamsUniversal);
-
-      return {
-        statusCode: 200,
-        headers,
-        body: JSON.stringify({
-          id: decodedId,
-          type,
-          hasPending: Boolean(isFast),
-          totalStreams: allStreams.length,
-          servers: compact ? addonResults.map(({streams, ...server}) => server) : addonResults,
-          streams: allStreams
-        })
-      };
-    }
-    if (streamMatch) {
-      const [, type, rawId] = streamMatch;
-      const decodedId = decodeURIComponent(rawId);
-      const encodedId = encodeURIComponent(decodedId);
-      const isFast = q.fast === '1';
-      const activeAddons = ADDONS;
-      const timeoutLimit = isFast ? 2000 : 5500;
-
-      // Fetch streams across all configured addons
-      const rawAddonTasks = activeAddons.map(async (addon) => {
-        let rawStreams = [];
-        let sourceStatus = 'offline';
-        let sourceError = null;
-        const startedAt = Date.now();
-
-        if (addon.id === 'tvdb_search' || addon.id === 'orangebyte') {
-          return { addon, rawStreams: [], sourceStatus: 'unsupported', sourceError: 'Catálogo de busca', latencyMs: 0 };
-        }
         try {
           const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
           if (Array.isArray(data?.streams)) rawStreams = data.streams.filter(s => !isBadSubServer(s));
@@ -1035,11 +908,7 @@ exports.handler = async (event) => {
       const addonResults = rawAddonResponses.map(({ addon, rawStreams, sourceStatus, sourceError, latencyMs }) => {
         const streams = rawStreams
           .filter((s) => !isBadSubServer(s))
-          .map((s) => {
-            const stream = normalizeStream(s, addon);
-            if (stream && addon.id === 'plaviohd') Object.assign(stream, {lookupId:decodedId, lookupType:type});
-            return stream;
-          })
+          .map((s) => normalizeStream(s, addon))
           .filter((s) => s && (s.proxyUrl || s.directUrl || s.infoHash || s.sourceUrl));
         streams.sort(sortStreamsUniversal);
 

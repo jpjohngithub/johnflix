@@ -11,10 +11,10 @@
   <link rel="preload" as="font" href="/fonts/Manrope.woff2" type="font/woff2" crossorigin />
   <link rel="dns-prefetch" href="https://images.metahub.space" />
   <link rel="dns-prefetch" href="https://image.tmdb.org" />
-  <link rel="stylesheet" href="/styles.css?v=vod11" />
+  <link rel="stylesheet" href="/styles.css?v=tv10" />
   <script defer src="/selection.js?v=cinema3"></script>
   <script defer src="/tv-catalog.js?v=tv10"></script>
-  <script defer src="/app.js?v=vod11"></script>
+  <script defer src="/app.js?v=tv10"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="icon-library">
@@ -170,19 +170,14 @@
             <button class="btn btn-primary modal-play-btn" id="modalPlayBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-play"/></svg><span>Assistir</span></button>
             <button class="btn btn-glass" id="modalMyListBtn">Minha lista</button>
             <button class="btn btn-glass btn-icon-only" id="modalPlaylistBtn" title="Adicionar à playlist" aria-label="Adicionar à playlist"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-list"/></svg></button>
-            <button class="btn btn-glass hidden" id="modalTrailerBtn" aria-controls="inlineTrailer" aria-expanded="false" aria-label="Trailer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-movie"/></svg>Trailer</button>
+            <button class="btn btn-glass hidden" id="modalTrailerBtn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-movie"/></svg>Trailer</button>
           </div>
         </div>
       </div>
       <div class="modal-body">
-        <section class="inline-trailer" id="inlineTrailer" hidden aria-label="Trailer">
-          <div class="trailer-header"><strong id="trailerTitle"></strong><button class="btn btn-glass btn-sm" id="closeTrailer">Fechar trailer</button></div>
-          <div class="modal-trailer-wrap" id="modalTrailerWrap"></div>
-        </section>
-        <h3 class="about-heading">Sobre</h3>
         <p class="modal-desc" id="modalDesc"></p>
         <button class="text-button hidden" id="synopsisToggle" aria-controls="modalDesc" aria-expanded="false">Ler mais</button>
-        <section class="modal-cast hidden" id="modalCast" aria-label="Elenco"></section>
+        <p class="modal-cast hidden" id="modalCast"></p>
         <div class="series-selector hidden" id="seriesSelector">
           <div class="series-header">
             <h3>Episódios</h3>
@@ -213,7 +208,14 @@
     </div>
   </div>
 
-
+  <dialog id="trailerDialog" aria-label="Trailer">
+    <div class="trailer-header">
+      <strong id="trailerTitle">Trailer</strong>
+      <a id="trailerLink" target="_blank" rel="noopener noreferrer">YouTube <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-external"/></svg></a>
+      <button class="modal-close" id="closeTrailer" aria-label="Fechar trailer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="modal-trailer-wrap" id="modalTrailerWrap"></div>
+  </dialog>
 
   <!-- Playlist Picker / Creator Modal -->
   <div class="modal-backdrop hidden" id="playlistModal" role="dialog" aria-modal="true" aria-labelledby="playlistTitle">
@@ -317,17 +319,6 @@
   </div>
 
   <!-- TV Leanback Banner (Active when in TV Mode) -->
-  <div class="pair-dialog hidden" id="castModal" role="dialog" aria-modal="true" aria-labelledby="pairHeading">
-    <section>
-      <button class="btn btn-glass btn-sm" id="closeCastModalBtn" aria-label="Fechar">×</button>
-      <h3 id="pairHeading">Transmitir para TV</h3>
-      <p id="castModalSub"></p>
-      <label for="tvPairCodeInput">Código de TV</label>
-      <input id="tvPairCodeInput" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
-      <button class="btn btn-primary" id="btnSendToPairedTv">Transmitir</button>
-      <button class="btn btn-glass" id="castOpenDirectLinkBtn">Copiar link do título</button>
-    </section>
-  </div>
   <div class="tv-leanback-banner hidden" id="tvLeanbackBanner">
     <div class="tv-banner-left">
       <span class="tv-badge">Modo TV</span>
@@ -357,7 +348,6 @@
         <div class="torrent-telemetry hidden" id="torrentTelemetry">
           <span id="telemetryPeers">0 peers</span> • <span id="telemetrySpeed">0 KB/s</span>
         </div>
-        <button class="btn btn-glass btn-sm" id="playerCastBtn" aria-label="Transmitir para TV" title="Transmitir para TV"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9V5h18v14h-7M2 12a10 10 0 0 1 10 10M2 16a6 6 0 0 1 6 6M2 20a2 2 0 0 1 2 2"/></svg><span>Transmitir</span></button>
         <button class="btn btn-glass btn-sm" id="switchServerBtn" title="Servidores e fontes" aria-label="Fontes" aria-controls="playerServerDrawer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-server"/></svg><span>Fontes</span></button>
         <button class="btn btn-glass btn-sm" id="playerFullscreenBtn" aria-label="Tela cheia" title="Tela cheia"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-expand"/></svg></button>
       </div>

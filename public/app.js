@@ -337,14 +337,7 @@
       if (current?.closest('.hidden')) previouslyFocused.delete(current);
       current = top;
       const target = previous?.isConnected && !previous.closest('.hidden,[inert]') ? previous : top?.querySelector('button');
-      const vod = usesVodServers(state.currentItem);
-      const inSources = vod && top === el.playerServerDrawer;
-      if (vod) el.switchServerBtn.setAttribute('aria-expanded', String(inSources));
-      if (inSources) {
-        const drawer = el.playerServerDrawer;
-        const first = drawer.querySelector('.vod-option[aria-pressed="true"], .vod-filter') || el.closeDrawerBtn;
-        first.focus({preventScroll:true});
-      } else target?.focus({ preventScroll: true });
+      target?.focus({ preventScroll: true });
     };
     const observer = new MutationObserver(sync);
     surfaces.forEach((node) => observer.observe(node, { attributes: true, attributeFilter: ['class'] }));
@@ -368,7 +361,7 @@
         const s = parseInt(urlParams.get('s'), 10) || 1;
         const e = parseInt(urlParams.get('e'), 10) || 1;
         const type = urlParams.get('type') || (openId.startsWith('tv:') ? 'tv' : (s > 1 || e > 1) ? 'series' : 'movie');
-        openItemDetails({ id: openId, type, year: urlParams.get('year'), name: urlParams.get('title') || 'Vídeo Compartilhado' }, true, null, s, e);
+        openItemDetails({ id: openId, type, name: urlParams.get('title') || 'Vídeo Compartilhado' }, true, null, s, e);
       }, 300);
     }
   }
@@ -398,7 +391,7 @@
     });
     $('modalTrailerBtn').onclick = () => mountModalTrailer(state.trailerId);
     $('closeTrailer').onclick = stopModalTrailer;
-
+    $('trailerDialog').addEventListener('close', () => el.modalTrailerWrap.replaceChildren());
     $('synopsisToggle').onclick = () => {
       const expanded = el.modalDesc.classList.toggle('expanded');
       $('synopsisToggle').textContent = expanded ? 'Ler menos' : 'Ler mais';
@@ -448,8 +441,7 @@
       }
       searchSeq++;
       state.searchGenreFilter = 'all';
-      searchRequest?.abort();
-      searchTimer = setTimeout(() => performSearch(val.trim()), 45);
+      searchTimer = setTimeout(() => performSearch(val.trim()), 220);
     });
 
     const exitVaultBtn = document.getElementById('exitVaultModeBtn');
@@ -640,7 +632,7 @@
     }
 
     // Cast & Smart TV (1-click direct YouTube-style cast)
-    if (el.playerCastBtn) el.playerCastBtn.addEventListener('click', openCastModal);
+    if (el.playerCastBtn) el.playerCastBtn.addEventListener('click', handleUniversalDirectCast);
     if (el.modalCastBtn) el.modalCastBtn.addEventListener('click', handleUniversalDirectCast);
     if (el.closeCastModalBtn) el.closeCastModalBtn.addEventListener('click', closeCastModal);
     if (el.castModal) {
@@ -662,28 +654,15 @@
       e.stopPropagation();
       if (el.sourcesArrowHint) el.sourcesArrowHint.classList.add('hidden');
       el.playerServerDrawer.classList.toggle('hidden');
-      if (usesVodServers(state.currentItem)) vodView(true).menu = '';
       renderPlayerDrawer();
       showPlayerHud();
     });
     el.closeDrawerBtn.addEventListener('click', () => {
       el.playerServerDrawer.classList.add('hidden');
-      if (usesVodServers(state.currentItem)) {
-        showPlayerHud();
-        el.switchServerBtn.focus({preventScroll:true});
-      }
     });
-    for (const event of ['playing','pause','error']) {
-      el.cloudVideo.addEventListener(event, () => {
-        if (!usesVodServers(state.currentItem) || el.playerServerDrawer.classList.contains('hidden')) return;
-        const label = el.playerDrawerList.querySelector('.active .drawer-stream-status span');
-        if (label) label.textContent = event === 'playing' ? 'Reproduzindo' : 'Selecionada';
-      });
-    }
     if (el.playerLoaderSwitchBtn) {
       el.playerLoaderSwitchBtn.addEventListener('click', () => {
         el.playerServerDrawer.classList.remove('hidden');
-        if (usesVodServers(state.currentItem)) vodView(true).menu = '';
         renderPlayerDrawer();
         showPlayerHud();
       });
@@ -843,9 +822,8 @@
 
     window.addEventListener('keydown', (e) => {
       const isBack = e.key === 'Escape' || e.key === 'Back' || e.keyCode === 10009 || e.keyCode === 461;
-      if (handleVodKeys(e, isBack)) return;
       if (isBack) {
-        if (!$('inlineTrailer').hidden) { stopModalTrailer(); return; }
+        if ($('trailerDialog').open) return;
         if (!el.playerServerDrawer.classList.contains('hidden') && !el.playerOverlay.classList.contains('hidden')) {
           el.playerServerDrawer.classList.add('hidden');
           showPlayerHud();
@@ -1330,7 +1308,6 @@
   const networkNames = ['SBT','Record','TV Cultura','RedeTV!','Band'];
   let stopLive;
   function renderLive(container) {
-    playerLibrary(hlsUrl);
     const key = 'jf.tv.favorites';
     let favorites = new Set();
     try { favorites = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch {}
@@ -1439,7 +1416,6 @@
         const logoSrc = logoKey ? `/channels/${logoKey}.webp` : remote;
         const markHtml = `<span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${logoSrc ? `<img src="${escapeHtml(logoSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.replaceWith(document.createTextNode('${escapeHtml(label)}'))">` : escapeHtml(label)}</span>`;
         btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b>${markHtml}<span>${escapeHtml(clean)}<small>${escapeHtml(genre)}</small></span>`;
-        warmOnIntent(btn, () => lookupNTC(id).catch(() => {}));
         btn.onclick = () => playNTC([id, name, genre]);
         const starBtn = document.createElement('button');
         starBtn.className = 'tv-star';
@@ -1486,41 +1462,6 @@
       finally { loadingCatalog = false; }
     }
     loadNTC();
-    const ntcLookups = new Map();
-    function warmOnIntent(button, warm) {
-      if (navigator.connection?.saveData) return;
-      let timer;
-      const schedule = () => { clearTimeout(timer); timer = setTimeout(warm, 160); };
-      const cancel = () => clearTimeout(timer);
-      button.addEventListener('pointerenter', schedule);
-      button.addEventListener('pointerleave', cancel);
-      button.addEventListener('focus', schedule);
-      button.addEventListener('blur', cancel);
-      button.addEventListener('pointerdown', () => { cancel(); warm(); });
-      button.addEventListener('click', cancel);
-    }
-    function lookupNTC(id, retry = false) {
-      const cached = ntcLookups.get(id);
-      if (!retry && cached?.expires > Date.now()) return cached.promise;
-      const api = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
-      const proxy = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(api);
-      const entry = { expires: Date.now() + 15000 };
-      const read = async url => {
-        const response = await fetch(url, { signal: AbortSignal.timeout(4500), cache: 'no-store' });
-        if (!response.ok) throw new Error('Channel lookup failed');
-        const data = await response.json();
-        if (!data.streams?.some(s => /\.m3u8(?:[?#]|$)/i.test(s?.url))) throw new Error('No HLS');
-        return data;
-      };
-      // Only share the channel directory entry. Always load the current live playlist.
-      entry.promise = (retry ? read(proxy) : read(api).catch(() => read(proxy))).catch(error => {
-        if (ntcLookups.get(id) === entry) ntcLookups.delete(id);
-        throw error;
-      });
-      if (ntcLookups.size >= 12) ntcLookups.delete(ntcLookups.keys().next().value);
-      ntcLookups.set(id, entry);
-      return entry.promise;
-    }
     async function playNTC(entry, attempt = 0) {
       const token = ++generation;
       stopLive?.();
@@ -1541,22 +1482,19 @@
       const abort = new AbortController();
       stopLive = () => { abort.abort(); stopLive = null; };
       try {
-        const { streams } = await lookupNTC(id, attempt > 0);
+        const apiUrl = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
+        const r = await fetch(attempt ? '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(apiUrl) : apiUrl,
+          { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]) });
+        const { streams } = await r.json();
         if (token !== generation || abort.signal.aborted) return;
         const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
-        const urls = [...new Set(valid.map(x => x.url).filter(url => /\.m3u8(?:[?#]|$)/i.test(url)))];
-        if (!urls.length) throw new Error();
-        const connect = index => {
-          if (token !== generation) return;
-          const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(urls[index]);
-          const next = index + 1 < urls.length ? () => connect(index + 1)
-            : !attempt && urls.length === 1 ? () => playNTC(entry, 1) : null;
-          playVideo(playUrl, name, false, index, next, true);
-        };
-        connect(0);
+        const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
+        if (!stream) throw new Error();
+        const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(stream.url);
+        playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), true);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
-        ntcLookups.delete(id);
+        if (attempt < 1) return playNTC(entry, 1);
         status.textContent = 'Sinal indisponível';
         failure.hidden = false;
         retry.hidden = false;
@@ -1668,26 +1606,7 @@
       filterGuide();
       guide.scrollTop = regional.scrollTop = 0;
     };
-    const connections = new Map();
-    function preconnectChannel(url) {
-      if (!/^https:\/\//.test(url)) return;
-      const origin = new URL(url).origin;
-      if (connections.has(origin)) return;
-      const link = document.createElement('link');
-      link.rel = 'preconnect';
-      link.crossOrigin = 'anonymous';
-      link.href = origin;
-      document.head.append(link);
-      connections.set(origin, link);
-      setTimeout(() => { link.remove(); connections.delete(origin); }, 10000);
-    }
-    if (!navigator.connection?.saveData) preconnectChannel('https://ntcstudios.com.br');
-    buttons.forEach(btn => {
-      const index = Number(btn.dataset.channel);
-      const url = liveChannels[index][2];
-      warmOnIntent(btn, () => preconnectChannel(url.startsWith('UC') ? 'https://www.youtube.com' : url));
-      btn.onclick = () => tune(index);
-    });
+    buttons.forEach(btn=>btn.onclick = () => tune(Number(btn.dataset.channel)));
     async function tune(index, automatic = false, attempt = 0) {
       generation++;
       selectedNTC = null;
@@ -1746,11 +1665,11 @@
           stopLive = null;
         };
         let embed = 'live_stream?channel=' + url;
-        if (!attempt) try {
+        try {
           const response = await fetch('/.netlify/functions/tv-addon/stream/tv/' + url + '.json',
-            {signal: AbortSignal.any([controller.signal,AbortSignal.timeout(2200)])});
+            {signal: AbortSignal.any([controller.signal,AbortSignal.timeout(4500)])});
           const id = (await response.json()).streams?.[0]?.ytId;
-          if (/^[a-zA-Z0-9_-]{11}$/.test(id || '')) embed = id + '?rel=0';
+          if (!attempt && /^[a-zA-Z0-9_-]{11}$/.test(id || '')) embed = id + '?rel=0';
         } catch { /* Use the channel's live embed when the addon is offline. */ }
         if (controller.signal.aborted) return;
         frame.onload = () => {
@@ -1792,9 +1711,9 @@
         if (stopped) return;
         const muted = video.muted;
         stopLive();
-        if (reconnectChannel && (isNTC ? !recorded : !attempt)) {
+        if (!attempt && (!isNTC || !recorded)) {
           status.textContent = 'Reconectando…';
-          reconnect = setTimeout(() => reconnectChannel(muted), isNTC ? 100 : 1200);
+          reconnect = setTimeout(() => reconnectChannel(muted), 1200);
           stopLive = () => { clearTimeout(reconnect); stopLive = null; };
           return;
         }
@@ -3125,18 +3044,6 @@
     const card = document.createElement('article');
     card.className = 'media-card';
     card.dataset.id = item.id;
-    if (/^tt\d+$/.test(item.id) && ['movie', 'series'].includes(item.type) && !navigator.connection?.saveData) {
-      let intent;
-      const warm = () => {
-        if (state.isVaultMode) return;
-        const id = item.type === 'series' ? `${item.id}:${item.season || 1}:${item.episode || 1}` : item.id;
-        playerLibrary(hlsUrl);
-        prefetchStreams(item.type, id, item, { fast: true }).catch(() => {});
-      };
-      card.addEventListener('pointerenter', () => { intent = setTimeout(warm, 250); });
-      card.addEventListener('pointerleave', () => clearTimeout(intent));
-      card.addEventListener('pointerdown', warm, { passive: true });
-    }
     if (opts.isContinueWatching) card.classList.add('resume');
     if (opts.isMyListDrag || opts.isPlaylistDrag) {
       card.draggable = true;
@@ -3297,7 +3204,6 @@
     const qs = [];
     if (type === 'tv' && channelName) qs.push(`name=${encodeURIComponent(channelName)}`);
     if (fast && !isVault) qs.push('fast=1');
-    if (!isVault && ['movie', 'series'].includes(type)) qs.push('compact=1');
     const querySuffix = qs.length ? `?${qs.join('&')}` : '';
 
     const url = isVault
@@ -3305,9 +3211,7 @@
       : `/api/streams/${type}/${encodeURIComponent(targetId)}${querySuffix}`;
 
     const cacheEntry = { promise: null, exp: Date.now() + 25000, settled: false };
-    const request = new AbortController();
-    const timeout = setTimeout(() => request.abort(), fast ? 9000 : 22000);
-    const promise = fetch(url, { signal: request.signal, cache: 'no-store' })
+    const promise = fetch(url, { signal: AbortSignal.timeout(fast ? 9000 : 22000), cache: 'no-store' })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -3328,9 +3232,9 @@
         throw err;
       });
 
-    cacheEntry.promise = promise.finally(() => clearTimeout(timeout));
+    cacheEntry.promise = promise;
     clientStreamsCache.set(key, cacheEntry);
-    return cacheEntry.promise;
+    return promise;
   }
 
   function normalizeSearchStr(str) {
@@ -3343,17 +3247,8 @@
       .trim();
   }
 
-  const searchCache = new Map();
-  let searchRequest;
-  function splitSearch(raw) {
-    const year = raw.trim().match(/^(.+?)\s+\(?((?:19|20)\d{2})\)?$/);
-    const title = year ? year[1] : raw.trim();
-    return { title, key: normalizeSearchStr(title), whole: normalizeSearchStr(raw), year: year?.[2] };
-  }
-
   function computeSearchSimilarity(item, rawQuery) {
-    const parsed = typeof rawQuery === 'string' ? splitSearch(rawQuery) : rawQuery;
-    const q = parsed.key;
+    const q = normalizeSearchStr(rawQuery);
     if (!q) return 0;
     const qTokens = q.split(' ').filter(Boolean);
     const candidates = [item.name, item.originalName, item.originalTitle, item.altName, ...(item.altNames || [])]
@@ -3381,21 +3276,13 @@
       }
       if (s > best) best = s;
     }
-    if (parsed.year && candidates.includes(parsed.whole)) return 1250;
-    if (parsed.year && best) {
-      const year = String(item.year || item.releaseInfo || '').slice(0,4);
-      if (year !== parsed.year) return 0;
-      if (year === parsed.year) best += 250;
-    }
     return best;
   }
 
   function renderFilteredSearchResults(query) {
     enterSearchView('Busca');
 
-    const rows = state.lastSearchResults || [];
-    const exactYear = splitSearch(query).year && rows.some(x => x._score >= 1250);
-    const allResults = exactYear ? rows.filter(x => x._score >= 1250) : rows;
+    const allResults = state.lastSearchResults || [];
     const counts = {
       all: allResults.length,
       movie: allResults.filter((i) => i.type === 'movie').length,
@@ -3492,9 +3379,6 @@
 
   // Search handler
   async function performSearch(query) {
-    searchRequest?.abort();
-    const controller = searchRequest = new AbortController();
-    const parsed = splitSearch(query);
     const seq = ++searchSeq;
     state.lastSearchResults = [];
     state.lastSearchQuery = query;
@@ -3512,15 +3396,15 @@
     const localMap = new Map();
     [ ...state.catalogRows, { items: [...selection.hero, ...selection.row.items] } ].forEach((r) => {
       (r.items || []).forEach((item) => {
-        const sc = computeSearchSimilarity(item, parsed);
-        if (sc >= 300 && !localMap.has(`${item.type}:${item.id}`)) {
+        const sc = computeSearchSimilarity(item, query);
+        if (sc >= 180 && !localMap.has(`${item.type}:${item.id}`)) {
           localMap.set(`${item.type}:${item.id}`, { ...item, _score: sc });
         }
       });
     });
     state.myList.forEach((item) => {
-      const sc = computeSearchSimilarity(item, parsed);
-      if (sc >= 300 && !localMap.has(`${item.type}:${item.id}`)) {
+      const sc = computeSearchSimilarity(item, query);
+      if (sc >= 180 && !localMap.has(`${item.type}:${item.id}`)) {
         localMap.set(`${item.type}:${item.id}`, { ...item, _score: sc });
       }
     });
@@ -3531,28 +3415,14 @@
     }
 
     try {
-      const cacheKey = parsed.title.toLowerCase();
-      const cached = searchCache.get(cacheKey);
-      let data = cached?.until > Date.now() ? cached.data : null;
-      if (!data) {
-        await new Promise(resolve => setTimeout(resolve, 85));
-        if (seq !== searchSeq || controller.signal.aborted) return;
-        const response = await fetch('/api/search?q=' + encodeURIComponent(parsed.title), {signal:controller.signal});
-        if (!response.ok) throw new Error('Search failed');
-        data = await response.json();
-        if (data.results?.length) {
-          if (searchCache.size >= 40) searchCache.delete(searchCache.keys().next().value);
-          searchCache.set(cacheKey, {data, until:Date.now() + 180000});
-        }
-      }
+      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+      const data = await res.json();
       if (seq !== searchSeq || state.lastSearchQuery !== query) return;
 
       const merged = new Map(localMap);
       (data.results || []).forEach((item, idx) => {
         const key = `${item.type}:${item.id}`;
-        const score = computeSearchSimilarity(item, parsed);
-        if (score < 300 && (parsed.year || localMap.size || idx > 5)) return;
-        const sc = score + Math.max(0, 48 - idx);
+        const sc = Math.max(computeSearchSimilarity(item, query), 510 - idx * 8) + Math.max(0, 48 - idx);
         if (!merged.has(key)) {
           merged.set(key, { ...item, _score: sc });
         } else {
@@ -3561,10 +3431,7 @@
         }
       });
 
-      const combined = Array.from(merged.values());
-      const hasMatches = combined.some(x => x._score >= 300);
-      state.lastSearchResults = combined.filter(x => !hasMatches || x._score >= 300)
-        .sort((a, b) => b._score - a._score || parseInt(b.year || 0) - parseInt(a.year || 0));
+      state.lastSearchResults = Array.from(merged.values()).sort((a, b) => (b._score || 0) - (a._score || 0));
       renderFilteredSearchResults(query);
     } catch (err) {
       if (seq !== searchSeq || localMap.size) return;
@@ -3586,7 +3453,6 @@
   }
   function closeSearch(keepOpen = false) {
     searchSeq++;
-    searchRequest?.abort();
     clearTimeout(searchTimer);
     el.searchInput.value = '';
     el.searchClear.classList.add('hidden');
@@ -3609,43 +3475,14 @@
   }
   function mountModalTrailer(ytId) {
     if (!/^[\w-]{11}$/.test(ytId || '')) return;
-    if (!$('inlineTrailer').hidden) return stopModalTrailer();
-    $('trailerTitle').textContent = state.currentItem.name + ' · Trailer';
-    const frame = document.createElement('iframe');
-    frame.title = $('trailerTitle').textContent;
-    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    frame.allowFullscreen = true;
-    frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    frame.src = 'https://www.youtube-nocookie.com/embed/' + ytId + '?autoplay=1&playsinline=1&rel=0';
-    $('inlineTrailer').hidden = false;
-    $('modalTrailerBtn').setAttribute('aria-expanded','true');
-    el.modalTrailerWrap.replaceChildren(frame);
-    $('inlineTrailer').scrollIntoView({block:'nearest',behavior:motion()});
+    $('trailerTitle').textContent = state.currentItem.name;
+    $('trailerLink').href = `https://www.youtube.com/watch?v=${ytId}`;
+    el.modalTrailerWrap.innerHTML = `<iframe title="Trailer" src="https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    $('trailerDialog').showModal();
   }
   function stopModalTrailer() {
-    $('inlineTrailer').hidden = true;
-    $('modalTrailerBtn').setAttribute('aria-expanded','false');
+    if ($('trailerDialog').open) $('trailerDialog').close();
     el.modalTrailerWrap.replaceChildren();
-  }
-  function showCast(cast) {
-    const names = [...new Set((Array.isArray(cast) ? cast : []).map(x => typeof x === 'string' ? x : x?.name).filter(Boolean))];
-    el.modalCast.classList.toggle('hidden', !names.length);
-    const heading = document.createElement('h4');
-    heading.textContent = 'Elenco';
-    const list = document.createElement('ul');
-    for (const name of names) {
-      const actor = document.createElement('li');
-      actor.textContent = name;
-      list.append(actor);
-    }
-    el.modalCast.replaceChildren(heading, list);
-  }
-  function wrongRuntime(duration) {
-    const ref = state.movieIdentity;
-    if (state.currentItem?.type !== 'movie' || ref?.id !== state.currentItem.id) return false;
-    const expected = parseInt(ref.runtime, 10) * 60;
-    return expected >= 600 && Number.isFinite(duration) && duration > 0
-      && Math.abs(duration - expected) > Math.max(480, expected * 0.12);
   }
   function syncSynopsis() {
     if (el.detailsModal.classList.contains('hidden') || el.modalDesc.classList.contains('expanded')) return;
@@ -3719,6 +3556,9 @@
     stopModalTrailer();
     const seq = state.detailsSeq = (state.detailsSeq || 0) + 1;
     playerLibrary(hlsUrl);
+    if (item && item.type === 'movie' && /^tt\d+/.test(String(item.id || ''))) {
+      try { prefetchStreams('movie', item.id, item, { fast: true }).catch(() => {}); } catch (e) {}
+    }
     state.currentItem = item;
     state.currentSeason = Number(customSeason || item.season || 1);
     state.currentEpisode = Number(customEp || item.episode || 1);
@@ -3748,9 +3588,18 @@
     el.modalDesc.textContent = item.description || '';
     el.modalMeta.innerHTML = metadata(item, true);
 
-    showCast(item.cast);
-    state.movieIdentity = item.type === 'movie' ? item : null;
-    state.rejectedSources = new Set();
+    if (el.modalCast) {
+      if (Array.isArray(item.cast) && item.cast.length > 0) {
+        el.modalCast.textContent = `Elenco: ${item.cast.slice(0, 5).join(', ')}`;
+        el.modalCast.classList.remove('hidden');
+      } else {
+        el.modalCast.textContent = '';
+        el.modalCast.classList.add('hidden');
+      }
+    }
+
+
+
     renderModalRecommendations(item);
     updateModalMyListButton();
 
@@ -3761,7 +3610,7 @@
     el.streamsLoading.classList.remove('hidden');
 
     // Start prefetching streams immediately in parallel with metadata!
-    const initialTargetId = item.type === 'movie' ? item.id : customStreamId || (item.type === 'series' ? `${item.id}:${state.currentSeason}:${state.currentEpisode}` : item.id);
+    const initialTargetId = customStreamId || (item.type === 'series' ? `${item.id}:${state.currentSeason}:${state.currentEpisode}` : item.id);
 
     // If user clicked "Assistir" directly, open the Player overlay immediately so they enter the movie in <50ms!
     if (autoPlayFirst) {
@@ -3788,7 +3637,7 @@
       const metaRes = await fetch(metaUrl);
       const metaData = await metaRes.json();
       if (state.detailsSeq !== seq) return;
-      if (metaData?.meta && (!metaData.meta.id || metaData.meta.id === item.id)) {
+      if (metaData && metaData.meta) {
         state.currentMeta = metaData.meta;
         if (!isVaultItem) {
           const realType = (metaData.meta.type === 'series' || (Array.isArray(metaData.meta.videos) && metaData.meta.videos.length > 1))
@@ -3812,29 +3661,14 @@
         if (metaData.meta.background && !bg) {
           el.modalHero.style.backgroundImage = 'url(' + JSON.stringify(String(metaData.meta.background)) + ')';
         }
-        el.modalMeta.innerHTML = metadata({ ...item, ...metaData.meta }, true);
+        el.modalMeta.innerHTML = metadata({ ...metaData.meta, ...item }, true);
         requestAnimationFrame(syncSynopsis);
-        if (metaData.meta.cast?.length) showCast(metaData.meta.cast);
-        if (item.type === 'movie' && metaData.meta.runtime) state.movieIdentity = metaData.meta;
-        // A shared link may receive its sources before the verified title and aliases.
-        if (usesVodServers(item) && state.currentItem === item && state.currentMeta.id === item.id) {
-          if (item.name === 'Vídeo Compartilhado' && state.currentMeta.name) {
-            item.name = state.currentMeta.name;
-            el.modalTitle.textContent = item.name;
-          }
-          if (state.vodSources?.length) {
-            const hadSources = state.currentStreams.length > 0;
-            state.currentStreams = selectTitleSources(state.vodSources, item);
-            el.streamCounter.textContent = state.currentStreams.length;
-            renderStreamsList();
-            renderPlayerDrawer();
-            if (!hadSources && state.currentStreams.length && !state.currentStream && !el.playerOverlay.classList.contains('hidden')) {
-              launchCloudPlayer(pickBestPlayableStream(state.currentStreams));
-            }
-          }
+        if (el.modalCast && Array.isArray(metaData.meta.cast) && metaData.meta.cast.length > 0) {
+          el.modalCast.textContent = `Elenco: ${metaData.meta.cast.slice(0, 5).join(', ')}`;
+          el.modalCast.classList.remove('hidden');
         }
         const metaYtId = metaData.meta.ytId || (Array.isArray(metaData.meta.trailers) && metaData.meta.trailers[0] && metaData.meta.trailers[0].source) || null;
-        state.trailerId = metaYtId || state.trailerId;
+        state.trailerId ||= metaYtId;
         $('modalTrailerBtn').classList.toggle('hidden', !state.trailerId);
       }
     } catch (e) {}
@@ -3994,30 +3828,15 @@
   async function loadStreamsForTarget(type, targetId, autoPlayFirst = false) {
     currentLoadTargetId = targetId;
     const seq = state.loadSeq = (state.loadSeq || 0) + 1;
-    const vod = usesVodServers(state.currentItem);
-    state.vodSources = null;
-    state.vodIdentity = null;
-    el.playerOverlay.classList.toggle('vod-player', vod);
-    el.playerServerDrawer.classList.toggle('vod-sources', vod);
-    $('streamPanel').classList.toggle('vod-sources', vod);
-    if (vod) el.streamAddonTabs.hidden = true;
     state.currentStreams = [];
     state.currentStream = null;
-    state.activeAddonFilter = 'all';
-    state.servers = (state.addons || []).map(a => ({addonId:a.id, addonName:a.name, status:'loading'}));
     el.streamAddonTabs.replaceChildren();
     $('streamTools').replaceChildren();
     $('drawerTools').replaceChildren();
-    delete $('drawerTools').dataset.provider;
-    el.playerDrawerList.replaceChildren();
     state.pendingAutoPlay = autoPlayFirst;
     el.streamsLoading.classList.remove('hidden');
     el.streamsList.innerHTML = '';
     el.streamCounter.textContent = '...';
-    if (vod) {
-      renderStreamsList();
-      renderPlayerDrawer();
-    }
 
     try {
       const item = state.currentItem;
@@ -4025,8 +3844,8 @@
       const data = await (async () => {
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const d = await prefetchStreams(type, targetId, item, { fast: usesVodServers(item) ? wantAutoPlay : wantAutoPlay || type === 'movie' || type === 'series' });
-            if (Array.isArray(d?.streams) && (d.streams.length > 0 || d.hasPending)) return d;
+            const d = await prefetchStreams(type, targetId, item, { fast: wantAutoPlay });
+            if (Array.isArray(d?.streams) && d.streams.length > 0) return d;
             if (attempt === 2) return d;
           } catch (e) {
             if (attempt === 2) throw e;
@@ -4043,20 +3862,10 @@
       if (currentLoadTargetId !== targetId || seq !== state.loadSeq) return;
       el.streamsLoading.classList.add('hidden');
 
-      if (vod) {
-        state.vodSources = data.streams || [];
-        acceptVodIdentity(item,data);
-      }
-      if (item.type === 'movie' && data.movieIdentity?.id === item.id && data.movieIdentity.runtime) {
-        state.movieIdentity = data.movieIdentity;
-        item.runtime = data.movieIdentity.runtime;
-        if (data.movieIdentity.year) item.year = parseInt(data.movieIdentity.year, 10) || item.year;
-        if (wrongRuntime(item.duration)) { state.pendingResume = 0; state.isResuming = false; }
-      }
-      state.currentStreams = selectTitleSources(data.streams || [], item);
+      state.currentStreams = (data.streams || []).filter((s) => isStreamRelevant(s, item));
       el.streamCounter.textContent = state.currentStreams.length;
 
-      if (!vod && state.activeAddonFilter !== 'all') {
+      if (state.activeAddonFilter !== 'all') {
         const hasMatching = state.currentStreams.some((s) => s.addonId === state.activeAddonFilter);
         if (!hasMatching) state.activeAddonFilter = 'all';
       }
@@ -4070,10 +3879,7 @@
       if (state.pendingAutoPlay && !state.currentStream) {
         state.pendingAutoPlay = false;
         state.autoPlayTesting = true;
-        const waitForDirect = vod && data.hasPending && bestFastPlayable &&
-          (bestFastPlayable.playType === 'torrent' ||
-            (bestFastPlayable.addonId === 'framextv' && data.streams.some(s => s.addonId === 'fenixflix' && s.isDub)));
-        if (bestFastPlayable && !waitForDirect) {
+        if (bestFastPlayable) {
           launchCloudPlayer(bestFastPlayable);
         } else if (data?.hasPending) {
           needsAutoPlayAfterFull = true;
@@ -4087,22 +3893,13 @@
       if (data?.hasPending) {
         const fastCount = state.currentStreams.length;
         Promise.resolve(prefetchStreams(type, targetId, item, { fast: false }))
-          .catch(error => {
-            if (currentLoadTargetId !== targetId || seq !== state.loadSeq) throw error;
-            return prefetchStreams(type, targetId, item, {fast:false});
-          })
           .then((fullData) => {
             if (currentLoadTargetId !== targetId || seq !== state.loadSeq || !fullData) return;
-            const merged = mergeStreamsPayload({ servers: data.servers || [], streams: vod ? state.vodSources : state.currentStreams }, fullData);
-            if (vod) {
-              state.vodSources = merged.streams;
-              acceptVodIdentity(item,fullData);
-              for (const srv of merged.servers) if (srv.status === 'loading') srv.status = 'timeout';
-            }
-            state.currentStreams = selectTitleSources(merged.streams || [], item);
+            const merged = mergeStreamsPayload({ servers: data.servers || [], streams: state.currentStreams }, fullData);
+            state.currentStreams = (merged.streams || []).filter((s) => isStreamRelevant(s, item));
             el.streamCounter.textContent = state.currentStreams.length;
 
-            if (!vod && state.activeAddonFilter !== 'all') {
+            if (state.activeAddonFilter !== 'all') {
               const hasMatching = state.currentStreams.some((s) => s.addonId === state.activeAddonFilter);
               if (!hasMatching) state.activeAddonFilter = 'all';
             }
@@ -4133,14 +3930,8 @@
           })
           .catch(() => {
             if (currentLoadTargetId !== targetId || state.loadSeq !== seq) return;
-            state.servers = (state.servers || []).map(s => s.status === 'loading' ? {...s,status:'timeout'} : s);
-            renderStreamsList();
-            renderPlayerDrawer();
             const isCurrentlyPlaying = el.cloudVideo && !el.cloudVideo.paused && el.cloudVideo.currentTime > 0.1;
-            if (seq !== state.manualLoadSeq && !isCurrentlyPlaying && needsAutoPlayAfterFull && !el.playerOverlay.classList.contains('hidden')) {
-              if (vod && bestFastPlayable && !state.currentStream) launchCloudPlayer(bestFastPlayable);
-              else tryNextWorkingStream(null);
-            }
+            if (seq !== state.manualLoadSeq && !isCurrentlyPlaying && needsAutoPlayAfterFull && !el.playerOverlay.classList.contains('hidden')) tryNextWorkingStream(null);
           });
       }
     } catch (err) {
@@ -4149,7 +3940,7 @@
       state.currentStreams = [];
       state.activeAddonFilter = 'all';
       el.streamCounter.textContent = '0';
-      renderAddonFilterTabs(vod ? state.servers.map(s => ({...s, status:'offline'})) : []);
+      renderAddonFilterTabs([]);
       renderStreamsList();
       renderPlayerDrawer();
       if (state.pendingAutoPlay) {
@@ -4159,338 +3950,44 @@
     }
   }
 
-  function usesVodServers(item) {
-    return ['movie', 'series'].includes(item?.type) && !item.isVaultItem && !String(item.id).startsWith('vault:');
-  }
-
-  function acceptVodIdentity(item, data) {
-    const ref = data.sourceIdentity;
-    if (!ref || ref.id !== item.id || ref.type !== item.type || data.id !== currentLoadTargetId) return;
-    const year = parseInt(item.year || item.releaseInfo,10);
-    if (year && ref.year && year !== ref.year) return;
-    state.vodIdentity = ref;
-    if (item.type === 'movie' && ref.runtime) state.movieIdentity = ref;
-    if (item.name === 'Vídeo Compartilhado' && ref.name) {
-      item.name = ref.localized || ref.name;
-      el.modalTitle.textContent = item.name;
-    }
-  }
-
-  // Keep the player and the title page independent, but use the same catalogue.
-  const vodViews = new WeakMap();
-  function vodView(drawer) {
-    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
-    let view = vodViews.get(panel);
-    if (!view || view.seq !== state.loadSeq) {
-      view = { seq: state.loadSeq, addonId: '', quality: '', audio: '', menu: '', shown: 40 };
-      vodViews.set(panel, view);
-    }
-    return view;
-  }
-
-  function vodButton(className, text, action) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = className;
-    button.textContent = text;
-    button.onclick = action;
-    return button;
-  }
-
-  function setVodMenu(drawer, key) {
-    const view = vodView(drawer);
-    const from = view.menu;
-    view.menu = key;
-    renderVodSources(drawer, true);
-    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
-    const target = key
-      ? panel.querySelector('.vod-option[aria-pressed="true"]') || panel.querySelector('.vod-option')
-      : panel.querySelector('[data-filter="' + (from || 'addonId') + '"]');
-    if (target) {
-      target.focus({preventScroll:true});
-      target.scrollIntoView({block:'nearest'});
-    }
-  }
-
-  function handleVodKeys(e, back) {
-    if (!usesVodServers(state.currentItem) || !el.castModal.classList.contains('hidden')) return false;
-    const inPlayer = !el.playerOverlay.classList.contains('hidden');
-    const drawer = inPlayer && !el.playerServerDrawer.classList.contains('hidden');
-    const details = !inPlayer && $('streamPanel').open && $('streamPanel').contains(e.target);
-    const arrows = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
-    if (!drawer && !details) {
-      if (!inPlayer || !arrows.includes(e.key)) return false;
-      const top = $('playerTopbar');
-      const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-      if (horizontal && (!top.contains(e.target) || el.playerOverlay.classList.contains('hud-idle'))) return false;
-      e.preventDefault();
-      showPlayerHud();
-      if (horizontal) {
-        const buttons = [...top.querySelectorAll('button')].filter(b => b.offsetWidth && !b.disabled);
-        const next = buttons[buttons.indexOf(e.target) + (e.key === 'ArrowLeft' ? -1 : 1)];
-        if (next) next.focus();
-      } else el.switchServerBtn.focus();
-      return true;
-    }
-    const view = vodView(drawer);
-    if (back) {
-      if (!view.menu && !drawer) return false;
-      e.preventDefault();
-      if (view.menu) setVodMenu(drawer, '');
-      else {
-        el.playerServerDrawer.classList.add('hidden');
-        showPlayerHud();
-        el.switchServerBtn.focus({preventScroll:true});
-      }
-      return true;
-    }
-    if (!arrows.includes(e.key) && !(drawer && e.key === 'Tab')) return false;
-    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
-    const targets = [...panel.querySelectorAll('summary,button:not(:disabled)')].filter(b => b.offsetWidth);
-    const index = targets.indexOf(document.activeElement);
-    const step = (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.shiftKey) ? -1 : 1;
-    let next = index < 0 ? 0 : index + step;
-    if (!drawer && !targets[next]) return false;
-    e.preventDefault();
-    if (e.key === 'Tab') next = (next + targets.length) % targets.length;
-    const target = targets[next];
-    if (target) {
-      target.focus({preventScroll:true});
-      target.scrollIntoView({block:'nearest'});
-    }
-    return true;
-  }
-
-  // Menus use ordinary buttons inside the scroll area. Native popups may open
-  // behind a fullscreen video in embedded browsers or consume remote keys.
-  function renderVodSources(drawer, reset = false) {
-    const list = drawer ? el.playerDrawerList : el.streamsList;
-    const controls = $(drawer ? 'drawerTools' : 'streamTools');
-    if (drawer ? el.playerServerDrawer.classList.contains('hidden') : !$('streamPanel').open) return;
-    const view = vodView(drawer);
-    const scroll = reset ? 0 : list.scrollTop;
-    const focused = reset ? null : document.activeElement;
-    const focusKey = focused && (list.contains(focused) || controls.contains(focused)) ? focused.vodKey : null;
-    controls.replaceChildren();
-    list.replaceChildren();
-    list.onscroll = null;
-    const streams = state.currentStreams;
-    const providers = new Map((state.addons || []).map(a => [a.id, {addonName:a.name}]));
-    for (const srv of state.servers || []) providers.set(srv.addonId, srv);
-    const counts = new Map();
-    for (const source of streams) {
-      if (!providers.has(source.addonId)) providers.set(source.addonId, source);
-      counts.set(source.addonId, (counts.get(source.addonId) || 0) + 1);
-    }
-    const amount = n => n + (n === 1 ? ' fonte' : ' fontes');
-    function availability(id) {
-      const srv = providers.get(id);
-      if (counts.has(id)) return amount(counts.get(id));
-      if (['orangebyte','tvdb_search'].includes(id) || srv?.status === 'unsupported') return 'Só catálogo';
-      if (srv?.status === 'loading') return 'Consultando…';
-      if (['offline','timeout'].includes(srv?.status)) return 'Sem resposta';
-      if (srv?.count || srv?.status === 'filtered') return 'Sem opções compatíveis';
-      return 'Sem fontes para este título';
-    }
-    const headings = {addonId:'Servidores', quality:'Qualidade', audio:'Áudio'};
-    const providerName = id => providers.get(id)?.addonName || id;
-    const scoped = view.addonId ? streams.filter(s => s.addonId === view.addonId) : streams;
-    const qualities = new Set(scoped.map(s => s.quality).filter(Boolean));
-    if (!qualities.has(view.quality)) view.quality = '';
-    const byQuality = view.quality ? scoped.filter(s => s.quality === view.quality) : scoped;
-    const audios = new Set(byQuality.map(s => s.audio).filter(Boolean));
-    if (!audios.has(view.audio)) view.audio = '';
-    const results = byQuality.filter(s => !view.audio || s.audio === view.audio);
-    const active = state.currentStream;
-    const selected = drawer && active && results.find(s => s === active ||
-      (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
-    const heading = text => {
-      const h = document.createElement('h5');
-      h.className = 'vod-group';
-      h.textContent = text;
-      list.appendChild(h);
-    };
-    function option(value, label, detail, key) {
-      const button = vodButton('vod-option', '', () => {
-        view[key] = value;
-        if (key === 'addonId') {
-          view.quality = view.audio = '';
-          if (!drawer) state.activeAddonFilter = value || 'all';
-        }
-        view.shown = 40;
-        setVodMenu(drawer, '');
-      });
-      button.vodKey = 'option-' + key + '-' + value;
-      if (key === 'addonId') button.dataset.provider = value || 'all';
-      button.setAttribute('aria-pressed', String(view[key] === value));
-      button.innerHTML = '<span>' + escapeHtml(label) + '</span><small>' + escapeHtml(detail) + '</small>'
-        + (view[key] === value ? icon('check') : '');
-      list.appendChild(button);
-    }
-    controls.classList.toggle('vod-menu-open', !!view.menu);
-    if (view.menu) {
-      const key = view.menu;
-      const back = vodButton('vod-back', '', () => setVodMenu(drawer, ''));
-      back.innerHTML = icon('back') + headings[key] + (key === 'addonId' ? ' (' + providers.size + ')' : '');
-      back.setAttribute('aria-label','Voltar às fontes');
-      back.vodKey = 'back';
-      controls.appendChild(back);
-      if (key === 'addonId') {
-        option('', 'Todos os servidores', amount(streams.length), key);
-        for (const available of [true, false]) {
-          const ids = [...providers.keys()].filter(id => counts.has(id) === available);
-          if (!ids.length) continue;
-          heading((available ? 'Com fontes' : 'Outros servidores') + ' (' + ids.length + ')');
-          for (const id of ids) option(id, providerName(id), availability(id), key);
-        }
-      } else {
-        const pool = key === 'quality' ? scoped : byQuality;
-        option('', key === 'quality' ? 'Todas as qualidades' : 'Todos os áudios', amount(pool.length), key);
-        for (const value of key === 'quality' ? qualities : audios) {
-          option(value, value, amount(pool.filter(s => s[key] === value).length), key);
-        }
-      }
-    } else {
-      for (const key of Object.keys(headings)) {
-        const button = vodButton('vod-filter', '', () => setVodMenu(drawer, key));
-        const label = key === 'addonId' ? (view.addonId ? providerName(view.addonId) : 'Todos os servidores') : view[key] || headings[key];
-        button.vodKey = key;
-        button.dataset.filter = key;
-        button.setAttribute('aria-label', headings[key] + ', ' + label);
-        button.setAttribute('aria-controls', list.id);
-        button.classList.toggle('is-filtered', !!view[key]);
-        button.innerHTML = (key === 'addonId' ? icon('server') : '') + '<span>' + escapeHtml(label) + '</span>'
-          + (key === 'addonId' && !view.addonId ? '<b>' + providers.size + '</b>' : '') + icon('chev');
-        controls.appendChild(button);
-      }
-      const status = document.createElement('small');
-      status.setAttribute('aria-live', 'polite');
-      const matches = new Set(results.map(s => s.addonId)).size;
-      status.textContent = amount(results.length) + (view.addonId ? '' : ' em ' + matches + ' de ' + providers.size + ' servidores');
-      controls.appendChild(status);
-      if (!results.length) {
-        const message = document.createElement('p');
-        message.className = 'empty-sources';
-        const waiting = !el.streamsLoading.classList.contains('hidden');
-        message.textContent = view.addonId ? providerName(view.addonId) + ' · ' + availability(view.addonId)
-          : waiting ? 'Consultando servidores…' : 'Nenhuma fonte compatível encontrada.';
-        list.appendChild(message);
-        if (view.addonId || view.quality || view.audio) {
-          const clear = vodButton('btn btn-glass btn-sm', 'Ver todas as fontes', () => {
-            view.addonId = view.quality = view.audio = '';
-            if (!drawer) state.activeAddonFilter = 'all';
-            setVodMenu(drawer, '');
-          });
-          clear.vodKey = 'clear';
-          list.appendChild(clear);
-        } else if (!waiting) {
-          const retry = vodButton('btn btn-glass btn-sm', 'Buscar novamente', () => {
-            if (!currentLoadTargetId || view.seq !== state.loadSeq) return;
-            const type = state.currentItem.type;
-            for (const prefix of ['', 'fast:']) clientStreamsCache.delete(prefix + type + ':' + currentLoadTargetId);
-            loadStreamsForTarget(type, currentLoadTargetId, drawer);
-          });
-          retry.vodKey = 'retry';
-          list.appendChild(retry);
-        }
-      } else {
-        // Show each provider once before the long list of alternate releases.
-        const seen = new Set();
-        const first = [], rest = [];
-        if (selected) { first.push(selected); seen.add(selected.addonId); }
-        const ranked = results.filter(s => s !== selected).map(s => ({s, playable:isStreamPlayableNow(s)}));
-        ranked.sort((a,b) => Number(b.playable) - Number(a.playable));
-        for (const {s} of ranked) {
-          if (seen.has(s.addonId)) rest.push(s);
-          else { seen.add(s.addonId); first.push(s); }
-        }
-        const ordered = first.concat(rest);
-        let position = 0;
-        const more = vodButton('load-sources btn btn-glass btn-sm', '', () => append(40));
-        more.vodKey = 'more';
-        function append(n) {
-          const hadFocus = document.activeElement === more;
-          more.remove();
-          const batch = document.createDocumentFragment();
-          const end = Math.min(position + n, ordered.length);
-          const start = position;
-          for (; position < end; position++) {
-            if (first.length > 1 && position === first.length) {
-              const h = document.createElement('h5');
-              h.className = 'vod-group';
-              h.textContent = 'Mais opções';
-              batch.appendChild(h);
-            }
-            const s = ordered[position];
-            const current = s === selected;
-            const button = vodButton('source-row ' + (drawer ? 'drawer-stream-row' : 'stream-item') + (current ? ' active' : ''), '', () => {
-              if (drawer) el.playerServerDrawer.classList.add('hidden');
-              if (!current || el.cloudVideo.error || el.cloudVideo.readyState < 2) playStreamManually(s);
-            });
-            button.vodKey = s.addonId + ':' + getStreamKey(s);
-            button.dataset.provider = s.addonId;
-            const name = providerName(s.addonId);
-            const title = s.serverLabel || name;
-            const suffix = title.split(' • ').slice(1).join(' • ');
-            const release = s.releaseTitle && !/^(?:\d{3,4}p|4k)$/i.test(s.releaseTitle.trim()) ? s.releaseTitle : '';
-            const alias = s.addonId === 'fenixflix' ? (s.rawTitle || '').split(' • ').pop().replace(/^[^\p{L}\p{N}]+/u,'') : '';
-            const label = suffix || alias || (title.startsWith(name) ? '' : title);
-            const sub = release && (s.playType === 'torrent' || s.addonId === 'plaviohd' || release.startsWith(label))
-              ? release : [label, release].filter((v,i,a) => v && v !== name && a.indexOf(v) === i).join(' · ');
-            const tags = [s.quality, s.audio, s.playType === 'torrent' ? 'P2P' : '', s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && (s.seeds + ' seeds')].filter(Boolean);
-            const playing = current && !el.cloudVideo.paused && el.cloudVideo.readyState >= 2;
-            button.innerHTML = '<span class="stream-dot"></span><span class="stream-main"><strong class="stream-server-name">' +
-              escapeHtml(name) + '</strong>' + (sub ? '<small>' + escapeHtml(sub) + '</small>' : '') +
-              '<span class="stream-badges-row">' + tags.map(t => '<span>' + escapeHtml(t) + '</span>').join('') +
-              '</span></span><span class="drawer-stream-status">' + (current ? icon('check') + '<span>' + (playing ? 'Reproduzindo' : 'Selecionada') + '</span>' : icon('play')) + '</span>';
-            if (current) button.setAttribute('aria-current','true');
-            if (sub) button.title = sub;
-            button.firstElementChild.style.backgroundColor = s.addonColor || 'var(--accent)';
-            batch.appendChild(button);
-          }
-          list.appendChild(batch);
-          view.shown = Math.max(40, position);
-          if (position < ordered.length) {
-            more.textContent = 'Mostrar mais (' + (ordered.length - position) + ')';
-            list.appendChild(more);
-          } else list.onscroll = null;
-          if (hadFocus) list.querySelectorAll('.source-row')[start]?.focus();
-        }
-        list.onscroll = () => { if (list.scrollHeight - list.clientHeight - list.scrollTop < 440) append(40); };
-        append(view.shown);
-      }
-    }
-    list.scrollTop = scroll;
-    if (focusKey) {
-      const replacement = [...controls.children, ...list.children].find(node => node.vodKey === focusKey);
-      (replacement || controls.querySelector('button'))?.focus({preventScroll:true});
-    }
-  }
-
   function renderAddonFilterTabs(servers) {
-    if (usesVodServers(state.currentItem)) {
-      state.servers = servers;
-      el.streamAddonTabs.hidden = true;
-      return;
+    state.servers = servers;
+    const counts = new Map();
+    state.currentStreams.forEach((s) => counts.set(s.addonId, (counts.get(s.addonId) || 0) + 1));
+    const tabs = el.streamAddonTabs;
+    const scroll = tabs.scrollLeft;
+    tabs.replaceChildren();
+    for (const srv of [{ addonId: 'all', addonName: 'Todos' }, ...servers]) {
+      const b = document.createElement('button');
+      const count = srv.addonId === 'all' ? state.currentStreams.length : counts.get(srv.addonId) || 0;
+      b.className = `chip addon-tab${state.activeAddonFilter === srv.addonId ? ' active' : ''}`;
+      b.textContent = `${srv.addonName} (${srv.status === 'loading' && !count ? '…' : count})`;
+      b.onclick = () => {
+        state.activeAddonFilter = srv.addonId;
+        tabs.querySelector('.active')?.classList.remove('active');
+        b.classList.add('active');
+        b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: motion() });
+        renderStreamsList();
+      };
+      tabs.appendChild(b);
     }
-    state.servers = servers.length ? servers : (state.addons || []).map(a => ({
-      addonId:a.id, addonName:a.name, status:'offline'
-    }));
-    el.streamAddonTabs.hidden = true;
+    tabs.scrollLeft = scroll;
   }
 
   // Both panels work with the complete array. Only attach rows as they are
   // reached so that even a large set of sources never blocks video startup.
   function renderSources(drawer) {
-    if (usesVodServers(state.currentItem)) return renderVodSources(drawer);
     const list = drawer ? el.playerDrawerList : el.streamsList;
     const controls = $(drawer ? 'drawerTools' : 'streamTools');
     if (drawer ? el.playerServerDrawer.classList.contains('hidden') : !$('streamPanel').open) return;
-    const scroll = controls.querySelector('.source-shortcuts')?.scrollTop || 0;
     const prev = Object.fromEntries([...controls.querySelectorAll('select')].map((b) => [b.name, b.value]));
     controls.replaceChildren();
     list.replaceChildren();
     const streams = state.currentStreams;
+    if (!streams.length) {
+      list.innerHTML = `<p class="empty-sources">${el.streamsLoading.classList.contains('hidden') ? 'Nenhuma fonte disponível para este título.' : 'Consultando servidores…'}</p>`;
+      return;
+    }
     const filter = (key, label, entries) => {
       const select = document.createElement('select');
       select.name = key;
@@ -4502,94 +3999,27 @@
       controls.appendChild(select);
       return select;
     };
-    const providers = new Map((state.servers || []).map(s => [s.addonId,s]));
-    const counts = new Map();
-    for (const s of streams) {
-      counts.set(s.addonId,(counts.get(s.addonId) || 0) + 1);
-      if (!providers.has(s.addonId)) providers.set(s.addonId,s);
-    }
-    const reason = srv => {
-      const count = counts.get(srv?.addonId);
-      if (count) return count + (count === 1 ? ' fonte' : ' fontes');
-      if (srv?.notice === 'auth') return 'Requer acesso';
-      if (srv?.notice === 'ended') return 'Serviço encerrado';
-      if (srv?.status === 'unsupported') return 'Só catálogo';
-      if (srv?.status === 'loading') return 'Consultando…';
-      if (srv?.status === 'timeout') return 'Tempo esgotado';
-      if (srv?.status === 'offline') return 'Sem resposta';
-      if (srv?.count) return 'Sem correspondência';
-      return 'Sem vídeo para este título';
-    };
-    const ordered = [...providers.values()].sort((a,b) => Number(counts.has(b.addonId)) - Number(counts.has(a.addonId)));
-    const shortcuts = document.createElement('div');
-    shortcuts.className = 'source-shortcuts';
-    shortcuts.setAttribute('aria-label','Servidores');
-    const selectedId = drawer ? controls.dataset.provider : state.activeAddonFilter;
-    let selectedProvider = providers.has(selectedId) ? selectedId : 'all';
-    const choose = id => {
-      selectedProvider = id;
-      if (drawer) controls.dataset.provider = id;
-      else state.activeAddonFilter = id;
-      quality.value = audio.value = '';
-      draw();
-    };
-    for (const srv of [{addonId:'all',addonName:'Todos'}, ...ordered]) {
-      const id = srv.addonId;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.provider = id;
-      const detail = document.createElement('span');
-      detail.textContent = id === 'all' ? streams.length + ' fontes' : reason(srv);
-      button.append(srv.addonName || id, detail);
-      button.onclick = () => choose(selectedProvider === id ? 'all' : id);
-      shortcuts.append(button);
-    }
-    controls.prepend(shortcuts);
-    shortcuts.scrollTop = scroll;
+    const server = drawer && filter('addonId', 'Todos os servidores', new Map(streams.map((s) => [s.addonId, s.addonName || s.addonId])));
     const quality = filter('quality', 'Qualidade', new Map(streams.map((s) => [s.quality, s.quality])));
     const audio = filter('audio', 'Áudio', new Map(streams.map((s) => [s.audio, s.audio])));
     const status = document.createElement('small');
     status.setAttribute('aria-live', 'polite');
     controls.appendChild(status);
     function draw() {
-      const addon = selectedProvider;
-      const available = streams.filter(s => addon === 'all' || addon === s.addonId);
-      if (!available.some(s => s.quality === quality.value)) quality.value = '';
-      if (!available.some(s => s.audio === audio.value)) audio.value = '';
-      for (const b of shortcuts.children) b.setAttribute('aria-pressed', String(addon === b.dataset.provider));
-      const results = streams.filter(s => (addon === 'all' || s.addonId === addon)
-        && (!quality.value || quality.value === s.quality) && (!audio.value || audio.value === s.audio));
+      const addon = drawer ? server.value : state.activeAddonFilter;
+      const results = streams.filter((s) =>
+        (!addon || addon === 'all' || s.addonId === addon) &&
+        (!quality.value || quality.value === s.quality) && (!audio.value || audio.value === s.audio));
       const active = state.currentStream;
       const selected = drawer && active && results.find((s) => s === active ||
         (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
-      // Show one real option per server before the remaining qualities and files.
-      const seen = new Set();
-      const first = [], rest = [];
-      for (const s of results) {
-        if (s === selected) continue;
-        if (seen.has(s.addonId) || s.addonId === selected?.addonId) rest.push(s);
-        else { seen.add(s.addonId); first.push(s); }
-      }
-      results.splice(0, results.length, ...(selected ? [selected] : []), ...first, ...rest);
-      status.textContent = addon === 'all'
-        ? results.length + ' fontes · ' + counts.size + ' de ' + providers.size + ' servidores com vídeo'
-        : providers.get(addon)?.addonName + ' · ' + results.length + ' fontes';
+      if (drawer) results.sort((a, b) => Number(b === selected) - Number(a === selected) || Number(isStreamPlayableNow(b)) - Number(isStreamPlayableNow(a)));
+      status.textContent = `${results.length} ${results.length === 1 ? 'fonte' : 'fontes'}`;
       list.replaceChildren();
       list.scrollTop = 0;
       list.onscroll = null;
       if (!results.length) {
-        const empty = document.createElement('p');
-        empty.className = 'empty-sources';
-        empty.textContent = addon !== 'all' && !counts.has(addon) ? reason(providers.get(addon))
-          : streams.length ? 'Nenhum resultado com estes filtros.' : 'Nenhuma fonte disponível até agora.';
-        list.append(empty);
-        if (streams.length) {
-          const reset = document.createElement('button');
-          reset.className = 'btn btn-glass btn-sm';
-          reset.textContent = 'Ver todas as fontes';
-          reset.onclick = () => choose('all');
-          list.append(reset);
-        }
+        list.innerHTML = '<p class="empty-sources">Nenhum resultado. Experimente outra combinação.</p>';
         return;
       }
       let position = 0;
@@ -4605,7 +4035,7 @@
           const current = s === selected;
           const b = document.createElement('button');
           b.className = `source-row ${drawer ? 'drawer-stream-row' : 'stream-item'}${current ? ' active' : ''}`;
-          const tags = [s.addonName, s.quality, s.audio, s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && `${s.seeds} seeds`, s.playType === 'torrent' && 'P2P'].filter(Boolean);
+          const tags = [s.quality, s.audio, s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && `${s.seeds} seeds`, s.playType === 'torrent' && 'P2P'].filter(Boolean);
           b.innerHTML = `<span class="stream-dot"></span><span class="stream-main">
             <strong class="stream-server-name">${escapeHtml(s.serverLabel || s.addonName)}</strong>
             ${s.releaseTitle && s.releaseTitle !== s.serverLabel ? `<small>${escapeHtml(s.releaseTitle)}</small>` : ''}
@@ -5143,8 +4573,6 @@
     if (item && el.castModalSub) {
       el.castModalSub.textContent = `Transmitir "${item.name || item.title || 'Título'}" para sua Smart TV ou Chromecast.`;
     }
-    el.castModalSub.textContent = 'Abra ' + location.host + '/?tv=1 na TV e digite o código exibido.';
-    el.tvPairCodeInput.focus();
     const savedCode = localStorage.getItem('johnflix_saved_tv_code');
     if (savedCode && el.tvPairCodeInput && !el.tvPairCodeInput.value) {
       el.tvPairCodeInput.value = savedCode;
@@ -5161,26 +4589,31 @@
 
   async function sendPlayToPairedTv() {
     const code = (el.tvPairCodeInput?.value || '').trim().replace(/[^0-9]/g, '');
-    if (code.length !== 6) {
+    if (!code || code.length < 4) {
       showToast('Digite o código de 6 dígitos exibido na TV.');
       return;
     }
     localStorage.setItem('johnflix_saved_tv_code', code);
     const item = state.currentItem;
-    if (!item || !/^tt\d+$/.test(item.id)) {
-      showToast('Selecione um filme ou uma série do catálogo.');
+    const stream = state.currentStream || state.currentStreams?.[0] || {
+      directUrl: el.cloudVideo ? (el.cloudVideo.currentSrc || el.cloudVideo.src) : '',
+      serverLabel: item ? item.name : 'JohnFlix'
+    };
+    if (!item && !stream) {
+      showToast('Nenhum filme ou canal selecionado para transmitir.');
       return;
     }
     try {
-      const res = await fetch('/.netlify/functions/tv-pair', {
+      showToast('Conectando e transmitindo para a TV...');
+      const res = await fetch('/api/tv-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          code, action: 'play',
-          item: { id: item.id, type: item.type, name: item.name || item.title,
-            year: parseInt(item.year || item.releaseInfo, 10),
-            season: state.currentSeason, episode: state.currentEpisode,
-            savedTime: el.cloudVideo?.currentTime || 0 }
+          code,
+          action: 'play',
+          item,
+          stream,
+          time: el.cloudVideo ? (el.cloudVideo.currentTime || 0) : 0
         })
       });
       const data = await res.json();
@@ -5208,30 +4641,30 @@
     if (el.tvLeanbackBanner) el.tvLeanbackBanner.classList.remove('hidden');
 
     if (tvSyncPollInterval) clearInterval(tvSyncPollInterval);
-    const receiver = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
-    let busy = false;
-    const poll = async () => {
-      if (busy) return;
-      busy = true;
+    tvSyncPollInterval = setInterval(async () => {
       try {
-        const res = await fetch('/.netlify/functions/tv-pair', {
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({code, action:'poll', receiver})
-        });
+        const res = await fetch(`/api/tv-sync?code=${code}&role=tv`);
         const data = await res.json();
-        if (tvSyncPollInterval !== timer) return;
-        if (data.collision) {
-          sessionStorage.removeItem('johnflix_tv_code');
-          initTvLeanbackMode();
-          return;
+        if (data && data.commands && data.commands.length > 0) {
+          for (const cmd of data.commands) {
+            if (cmd.action === 'play') {
+              if (cmd.item) openDetails(cmd.item);
+              if (cmd.stream) {
+                setTimeout(() => {
+                  launchCloudPlayer(cmd.stream, false);
+                  if (cmd.time && el.cloudVideo) {
+                    try { el.cloudVideo.currentTime = cmd.time; } catch (_) {}
+                  }
+                }, 400);
+              }
+              showToast('Comando recebido do celular! 📺');
+            } else if (cmd.action === 'pause' && el.cloudVideo) {
+              el.cloudVideo.pause();
+            }
+          }
         }
-        const item = data.command?.item;
-        if (item) openItemDetails(item, true, null, item.season, item.episode);
-      } catch { /* A transient network failure is retried on the next poll. */ }
-      finally { busy = false; }
-    };
-    const timer = tvSyncPollInterval = setInterval(poll, 2500);
-    poll();
+      } catch (_) {}
+    }, 2000);
   }
 
   function exitTvLeanbackMode() {
@@ -5285,7 +4718,7 @@
       } catch (_) {}
     }
 
-    showToast('Abra ' + location.host + '/?tv=1 na sua TV para usar o código.');
+    showToast('Abra johnflix.netlify.app/?tv=1 na sua TV para usar o código.');
   }
 
   function openDirectTvLink() {
@@ -5293,9 +4726,6 @@
     const url = new URL(window.location.origin);
     if (item && item.id) {
       url.searchParams.set('open', item.id);
-      url.searchParams.set('type', item.type);
-      url.searchParams.set('title', item.name || item.title || '');
-      if (item.year) url.searchParams.set('year', item.year);
       if (state.currentSeason) url.searchParams.set('s', state.currentSeason);
       if (state.currentEpisode) url.searchParams.set('e', state.currentEpisode);
     }
@@ -5409,29 +4839,6 @@
       .filter((w) => w.length >= 3 && !['the','and','filme','movie','series','temporada','season','dublado','legendado','dual','audio','complete','bluray','webrip','h264','1080p','720p','2160p','x265','4k','full','uhd','original','ingles','english','web','dl','hevc','aac','ddp','repack','remux'].includes(w));
   }
 
-  function selectTitleSources(streams, item) {
-    const verified = streams.filter(s => !state.rejectedSources?.has(getStreamKey(s)) && isStreamRelevant(s, item));
-    if (usesVodServers(item) || !['movie','series'].includes(item?.type)) return verified;
-    // Some original Mico-Leão entries contain quality only. Recover the exact file,
-    // never a different torrent or an arbitrary first file from a multi-file release.
-    const files = new Map();
-    for (const s of verified) {
-      if (!s.infoHash || !Number.isInteger(s.fileIdx) || ['micoleao','nightknight'].includes(s.addonId)) continue;
-      const previous = files.get(s.infoHash);
-      if (previous === null || (previous && previous.fileIdx !== s.fileIdx)) files.set(s.infoHash, null);
-      else files.set(s.infoHash, s);
-    }
-    for (const s of streams) {
-      if (!['micoleao','nightknight'].includes(s?.addonId) || !s.infoHash || s.fileIdx != null || s.directUrl || s.proxyUrl || verified.includes(s) || state.rejectedSources?.has(getStreamKey(s))) continue;
-      const peer = files.get(s.infoHash);
-      if (!peer || (s.addonId === 'micoleao' && !/^(?:dublado|legendado|dual|nacional|blu.?ray|web.?dl|dvd|[0-9]+p)/i.test(s.rawTitle || ''))) continue;
-      const source = { ...s, fileIdx: peer.fileIdx, releaseTitle: peer.releaseTitle,
-        rawTitle: peer.rawTitle + ' • ' + s.rawTitle };
-      if (isStreamRelevant(source, item)) verified.push(source);
-    }
-    return verified;
-  }
-
   function isStreamRelevant(stream, item) {
     if (!stream) return false;
     if (item?.type === 'tv') return true;
@@ -5445,14 +4852,7 @@
         .replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
         .replace(/^(?:the|a|o|as|os) /, '');
       const meta = state.currentMeta || {};
-      const identity = state.vodIdentity?.id === item.id && state.vodIdentity.type === item.type ? state.vodIdentity : null;
-      if (stream.addonId === 'framextv' && stream.lookupId) {
-        const target = item.type === 'series' ? item.id + ':' + state.currentSeason + ':' + state.currentEpisode : item.id;
-        return Boolean(identity && stream.lookupId === target && stream.lookupType === item.type &&
-          stream.lookupTmdb === identity.tmdbId && (stream.directUrl || stream.proxyUrl));
-      }
-      const aliases = [item, ...(meta.id && meta.id === item.id ? [meta] : []),
-        ...(identity ? [{name:identity.name, altName:identity.localized}] : [])]
+      const aliases = [item, ...(meta.id && meta.id === item.id ? [meta] : [])]
         .flatMap(x => [x.name, x.title, x.originalTitle, x.originalName, x.altName,
           ...(Array.isArray(x.altNames) ? x.altNames : [])]).map(normalize).filter(Boolean);
       const title = stream.rawTitle || stream.releaseTitle || '';
@@ -5470,7 +4870,7 @@
           || Number(m[2] || m[4]) !== Number(state.currentEpisode))) return false;
       } else {
         if (episodes.length) return false;
-        const year = parseInt(item.year || item.releaseInfo || meta.year || identity?.year, 10);
+        const year = parseInt(item.year || item.releaseInfo || meta.year, 10);
         const release = first.match(/ (19\d\d|20\d\d)\b/);
         if (release && Number.isFinite(year) && Number(release[1]) !== year && !aliases.includes(first)) return false;
       }
@@ -5494,8 +4894,6 @@
 
   function isStreamPlayableNow(s) {
     if (!s || !isStreamRelevant(s, state.currentItem)) return false;
-    if (s.playType === 'torrent' && !s.proxyUrl) return false;
-    if (s.isHevcOrMkv && (!clientSupportsHevc || /\.mkv\b/i.test(s.releaseTitle || ''))) return false;
     return ['direct', 'hls', 'torrent'].includes(s.playType);
   }
 
@@ -5514,7 +4912,7 @@
           return m ? Math.abs(parseInt(m[1], 10) - itemYear) <= 1 : false;
         })
       : [];
-    const pool = yearMatched.length ? [...new Set([...yearMatched, ...relevant])] : relevant;
+    const pool = yearMatched.length ? yearMatched : relevant;
 
     // 2. Se for Apple/iOS ou dispositivo sem decodificador HEVC, prioriza streams nativos H.264/MP4/HLS (sem MKV)
     const compatible = (isApple || !clientSupportsHevc)
@@ -5687,8 +5085,7 @@
     if (oldUnmute) oldUnmute.remove();
     stopModalTrailer();
     el.playerOverlay.classList.remove('hidden', 'hud-idle');
-    // An automatic start or retry must not dismiss an open source picker.
-    if (!usesVodServers(state.currentItem)) el.playerServerDrawer.classList.add('hidden');
+    el.playerServerDrawer.classList.add('hidden');
     document.body.style.overflow = 'hidden';
     document.body.classList.add('player-open');
     showPlayerHud();
@@ -5707,9 +5104,6 @@
     el.playerLoaderSub.textContent = stream.serverLabel;
     if (el.playerLoaderSwitchBtn) el.playerLoaderSwitchBtn.classList.add('hidden');
 
-    const isApple = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const slowStart = isSmartTv || document.body.classList.contains('smart-tv-mode')
-      || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || /^(slow-)?2g|3g/.test(navigator.connection?.effectiveType || '');
     if (state.autoPlayTesting) {
       clearTimeout(autoPlayTestingTimer);
       autoPlayTestingTimer = setTimeout(() => {
@@ -5720,7 +5114,7 @@
           return;
         }
         tryNextWorkingStream(stream);
-      }, slowStart ? 8000 : state.rejectedSources?.size ? 7000 : 3400);
+      }, 3400);
     }
 
     if (stream.playType === 'torrent' && stream.proxyUrl) startTorrentTelemetry(stream.infoHash);
@@ -5760,6 +5154,8 @@
           isValidCloud(s) && !s.isHevcOrMkv
         ) || (state.currentStreams || []).find((s) =>
           isValidCloud(s)
+        ) || (state.currentStreams || []).find((s) =>
+          ['direct', 'hls'].includes(s.playType)
         );
 
         if (matchCloud) {
@@ -5882,7 +5278,7 @@
         ? (i.targetStreamId === targetId || (i.id === state.currentItem?.id && i.season === state.currentSeason && i.episode === state.currentEpisode))
         : (i.id === state.currentItem?.id || i.targetStreamId === targetId))
     );
-    const resumeAt = wrongRuntime(cwEntry?.duration) ? 0 : (state.pendingResume > 5)
+    const resumeAt = (state.pendingResume > 5)
       ? state.pendingResume
       : (cwEntry && cwEntry.savedTime > 5 ? cwEntry.savedTime : 0);
 
@@ -5986,31 +5382,7 @@
         state.isResuming = false;
       }
     };
-    let waitingForMetadata = false;
-    function rejectWrongMovie() {
-      if (state.currentStream !== stream) return true;
-      if (!wrongRuntime(el.cloudVideo.duration)) return false;
-      const key = getStreamKey(stream);
-      state.rejectedSources.add(key);
-      state.currentStreams = state.currentStreams.filter(s => getStreamKey(s) !== key);
-      el.streamCounter.textContent = state.currentStreams.length;
-      el.cloudVideo.pause();
-      clearVideoHandlers();
-      el.cloudVideo.removeAttribute('src');
-      el.cloudVideo.load();
-      renderStreamsList();
-      renderPlayerDrawer();
-      if (!tryNextWorkingStream(stream, true)) {
-        el.playerLoaderTitle.textContent = 'A duração não corresponde ao filme';
-        el.playerLoaderSub.textContent = 'Escolha outra fonte para este título.';
-      }
-      return true;
-    }
-    el.cloudVideo.onloadedmetadata = () => {
-      if (rejectWrongMovie()) return;
-      if (waitingForMetadata) { waitingForMetadata = false; startVideoPlayback(); }
-      applyResume();
-    };
+    el.cloudVideo.onloadedmetadata = () => { applyResume(); hideLoader(); };
     el.cloudVideo.onloadeddata = () => { applyResume(); hideLoader(); };
     el.cloudVideo.oncanplay = () => { applyResume(); };
     el.cloudVideo.onwaiting = () => {
@@ -6019,7 +5391,7 @@
         if (state.currentStream === stream && !el.playerOverlay.classList.contains('hidden') && el.cloudVideo.currentTime < 0.2) {
           retrySourceOrNext();
         }
-      }, slowStart ? 11000 : 5000);
+      }, 5000);
     };
     el.cloudVideo.onplay = () => {
       clearTimeout(autoPlayTestingTimer);
@@ -6039,7 +5411,7 @@
     };
 
     // Anti-Black-Screen Watchdog: verifies video frames actually decode and advance without premature skipping
-    const stallLimit = slowStart ? 12000 : state.currentItem?.type === 'tv' || state.rejectedSources?.size ? 9000 : 5200;
+    const stallLimit = state.currentItem?.type === 'tv' ? 9000 : 5200;
     blackScreenWatchdogTimer = setTimeout(() => {
       if (state.currentStream !== stream || el.playerOverlay.classList.contains('hidden')) return;
       if (!el.cloudVideo.classList.contains('hidden')) {
@@ -6082,6 +5454,7 @@
         .catch(() => {});
     }
 
+    const isApple = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     el.cloudVideo.setAttribute('playsinline', '');
     el.cloudVideo.setAttribute('webkit-playsinline', '');
     el.cloudVideo.muted = false;
@@ -6123,11 +5496,6 @@
     };
 
     const startVideoPlayback = () => {
-      if (state.currentStream !== stream) return;
-      if (state.currentItem?.type === 'movie' && state.movieIdentity?.runtime) {
-        if (el.cloudVideo.readyState < 1) { waitingForMetadata = true; return; }
-        if (rejectWrongMovie()) return;
-      }
       applyResume();
       const playPromise = el.cloudVideo.play();
       if (playPromise !== undefined) {
@@ -6156,21 +5524,14 @@
 
     const isHls = stream.playType === 'hls' || /\.m3u8(?:$|[?#])/i.test(stream.directUrl || stream.proxyUrl || '');
     const isHttp = Boolean(stream.directUrl && stream.directUrl.startsWith('http://'));
-    const preferProxy = Boolean(stream.requiresProxy || isHttp ||
-      (state.rejectedSources?.size && stream.addonId === 'fenixflix' && stream.proxyUrl));
+    const preferProxy = Boolean(stream.requiresProxy || isHttp);
     const primaryDirectSrc = (preferProxy && stream.proxyUrl) ? stream.proxyUrl : (stream.directUrl || stream.proxyUrl);
     const startedViaProxy = Boolean((preferProxy && stream.proxyUrl) || !stream.directUrl);
     retrySourceOrNext = (forceFailover = false) => {
       const isForced = forceFailover === true;
-      const isDatacenterBlockedHost = /zunderflix\.lat/i.test(stream.directUrl || '');
+      const isDatacenterBlockedHost = /fenixhub\.online|zunderflix\.lat/i.test(stream.directUrl || '');
       if (!isForced && !isDatacenterBlockedHost && stream.playType === 'direct' && !startedViaProxy && !proxyFallbackTried && stream.directUrl && stream.proxyUrl && stream.directUrl !== stream.proxyUrl) {
         proxyFallbackTried = true;
-        clearTimeout(autoPlayTestingTimer);
-        clearTimeout(blackScreenWatchdogTimer);
-        clearTimeout(playerStallTimer);
-        playerStallTimer = setTimeout(() => {
-          if (state.currentStream === stream && !playbackStarted) tryNextWorkingStream(stream, true);
-        }, slowStart ? 14000 : 9500);
         el.cloudVideo.onerror = () => tryNextWorkingStream(stream, false);
         el.cloudVideo.src = stream.proxyUrl;
         el.cloudVideo.load();
@@ -6418,29 +5779,9 @@
       const item = state.currentItem;
       const seq = ++state.loadSeq;
       currentLoadTargetId = nextEp.id;
-      if (usesVodServers(item)) {
-        state.vodSources = null;
-        state.currentStreams = [];
-        state.currentStream = null;
-        state.servers = (state.addons || []).map(a => ({addonId:a.id, addonName:a.name, status:'loading'}));
-        el.streamsLoading.classList.remove('hidden');
-        renderPlayerDrawer();
-        renderStreamsList();
-      }
       const data = await prefetchStreams('series', nextEp.id);
       if (state.currentItem !== item || state.loadSeq !== seq) return;
-      if (usesVodServers(item)) {
-        state.vodSources = data.streams || [];
-        acceptVodIdentity(item,data);
-        el.streamsLoading.classList.add('hidden');
-      }
-      state.currentStreams = selectTitleSources(data.streams || [], item);
-      delete $('drawerTools').dataset.provider;
-      state.activeAddonFilter = 'all';
-      renderAddonFilterTabs(data.servers || []);
-      el.streamCounter.textContent = state.currentStreams.length;
-      renderStreamsList();
-      renderPlayerDrawer();
+      state.currentStreams = (data.streams || []).filter((s) => isStreamRelevant(s, item));
       if (state.currentStreams.length > 0) {
         launchCloudPlayer(pickBestPlayableStream(state.currentStreams));
       } else {
@@ -6448,13 +5789,6 @@
         el.playerLoaderSub.textContent = 'Não foi possível encontrar servidores para este episódio.';
       }
     } catch (err) {
-      if (currentLoadTargetId !== nextEp.id) return;
-      if (usesVodServers(state.currentItem)) {
-        el.streamsLoading.classList.add('hidden');
-        state.servers = state.servers.map(s => ({...s, status:'offline'}));
-        renderStreamsList();
-        renderPlayerDrawer();
-      }
       el.playerLoaderTitle.textContent = 'Erro ao carregar';
       el.playerLoaderSub.textContent = 'Falha ao buscar fontes do próximo episódio.';
     }
@@ -6625,7 +5959,7 @@
   // Continue Watching Management (with Remove button)
   let lastCwSaveTime = 0;
   function saveContinueWatching(item, currentTime, duration, forceSync = false) {
-    if (!item || !item.id || wrongRuntime(duration)) return;
+    if (!item || !item.id) return;
     if (state.isResuming && !forceSync) return;
     const now = Date.now();
     const isNearEnd = duration > 60 && currentTime > duration - 40;
@@ -6641,7 +5975,7 @@
         : (i.id === item.id || i.targetStreamId === targetStreamId)
     );
 
-    if (!forceSync && existing && !wrongRuntime(existing.duration) && existing.savedTime > 20 && currentTime < 15) {
+    if (!forceSync && existing && existing.savedTime > 20 && currentTime < 15) {
       return;
     }
 
