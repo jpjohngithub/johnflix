@@ -686,3 +686,16 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .tv-sbt{font-size:13px;color:#d8c9ec}
 .tv-sbt img{width:28px;height:28px;object-fit:contain}
 @media(max-width:900px){.tv-sbt{padding:5px 14px}.tv-sbt img{width:20px;height:20px}.tv-sub{height:max(230px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 260px))}.live-guide{height:max(180px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 363px))}}
+.tv-outlets{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.tv-outlets a{font-size:13px;font-weight:700;color:#dcc3ff;text-decoration:none;border:none;padding:10px}
+.tv-outlets a:hover,.tv-variation:hover{text-decoration:underline}
+.tv-networks{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 16px}
+.tv-networks summary{cursor:pointer;padding:15px 6px;font-weight:750;border-bottom:1px solid var(--line)}
+.tv-networks summary small{float:right;color:#cba5ff}
+.tv-networks a,.tv-networks button,.tv-caze-row{display:block;width:100%;text-align:left;padding:12px 14px;font-size:14px;font-weight:700;color:white;text-decoration:none;border-radius:10px}
+.tv-networks a:hover,.tv-networks button:hover,.tv-caze-row:hover{background:#ffffff10}
+.tv-networks a small,.tv-networks button small,.tv-caze-row small{display:block;color:#c4b9d5;font-weight:500;margin-top:3px}
+.tv-caze-row{order:-1;background:#a855f714;margin-bottom:4px}
+.tv-variation{font-size:12px;color:#d4afff;font-weight:700}
+.tv-meta{flex-wrap:wrap;gap:6px 10px}
+@media(max-width:900px){.tv-networks{height:max(240px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 265px))}.tv-outlets a{font-size:12px;padding:6px 10px}.tv-sbt img{display:none}}

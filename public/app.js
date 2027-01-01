@@ -1331,6 +1331,227 @@
     ['Canal Brasil','canal-brasil','Filmes e séries']
   ];
 
+  const regionalSites = {
+    "SBT": [
+      [
+        "SBT Nacional",
+        "https://www.sbt.com.br/ao-vivo",
+        "Ao vivo no site"
+      ],
+      [
+        "+SBT",
+        "https://mais.sbt.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "TV Alterosa · MG",
+        "https://www.alterosa.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "Rede Massa · PR",
+        "https://www.redemassa.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "TV Cidade Verde · PI",
+        "https://cidadeverde.com/",
+        "Site da emissora"
+      ],
+      [
+        "TV Jangadeiro · CE",
+        "https://jangadeiro.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "TV Serra Dourada · GO",
+        "https://tvsd.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "TV Aratu · BA",
+        "https://aratuon.com.br/",
+        "Site da emissora"
+      ]
+    ],
+    "Record": [
+      [
+        "Record News",
+        "https://noticias.r7.com/record-news/",
+        "Site da emissora"
+      ],
+      [
+        "Record RS",
+        "https://www.recordtvrs.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "Record Brasília",
+        "https://noticias.r7.com/brasilia",
+        "Site da emissora"
+      ],
+      [
+        "Record Goiás",
+        "https://recordtvgoias.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "Record Interior SP",
+        "https://recordtv.r7.com/recordtv-interior-sp",
+        "Site da emissora"
+      ],
+      [
+        "Record Litoral e Vale",
+        "https://recordtv.r7.com/record-tv-litoral-e-vale",
+        "Site da emissora"
+      ],
+      [
+        "Record Minas",
+        "https://recordminas.tv.br/",
+        "Site da emissora"
+      ],
+      [
+        "Record Paulista",
+        "https://recordpaulista.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "Record Rio Preto",
+        "https://recordtvriopreto.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "TV Atalaia · SE",
+        "https://a8se.com/tv-atalaia/",
+        "Site da emissora"
+      ],
+      [
+        "TV Vitória · ES",
+        "https://portalredevitoria.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "Record Nacional",
+        "https://record.r7.com/",
+        "Site da emissora"
+      ]
+    ],
+    "Globo": [
+      [
+        "Globo",
+        "https://globoplay.globo.com/tv-globo/ao-vivo/7696/",
+        "Ao vivo no site"
+      ],
+      [
+        "EPTV Central",
+        "https://redeglobo.globo.com/sp/eptv/",
+        "Site da emissora"
+      ],
+      [
+        "RBS TV · RS",
+        "https://redeglobo.globo.com/rs/rbstvrs/",
+        "Site da emissora"
+      ],
+      [
+        "RPC · PR",
+        "https://redeglobo.globo.com/rpc/",
+        "Site da emissora"
+      ],
+      [
+        "TV Anhanguera · GO",
+        "https://redeglobo.globo.com/tvanhanguera/",
+        "Site da emissora"
+      ],
+      [
+        "TV Asa Branca · PE",
+        "https://redeglobo.globo.com/pe/tvasabranca/",
+        "Site da emissora"
+      ],
+      [
+        "TV Centro América · MT",
+        "https://redeglobo.globo.com/tvcentroamerica/",
+        "Site da emissora"
+      ],
+      [
+        "TV Globo Brasília",
+        "https://redeglobo.globo.com/globobrasilia",
+        "Site da emissora"
+      ],
+      [
+        "TV Globo Minas",
+        "https://redeglobo.globo.com/globominas/",
+        "Site da emissora"
+      ],
+      [
+        "TV Globo Nordeste",
+        "https://redeglobo.globo.com/globonordeste/",
+        "Site da emissora"
+      ],
+      [
+        "TV Globo Rio de Janeiro",
+        "https://redeglobo.globo.com/rio",
+        "Site da emissora"
+      ],
+      [
+        "TV Globo São Paulo",
+        "https://redeglobo.globo.com/sao-paulo",
+        "Site da emissora"
+      ],
+      [
+        "TV Tapajós · PA",
+        "https://redeglobo.globo.com/pa/tvtapajos/",
+        "Site da emissora"
+      ],
+      [
+        "TV TEM · SP",
+        "https://redeglobo.globo.com/sp/tvtem/",
+        "Site da emissora"
+      ],
+      [
+        "TV Tribuna · SP",
+        "https://redeglobo.globo.com/sp/tvtribuna/",
+        "Site da emissora"
+      ],
+      [
+        "TV Verdes Mares · CE",
+        "https://redeglobo.globo.com/tvverdesmares/",
+        "Site da emissora"
+      ]
+    ],
+    "TV Cultura": [
+      [
+        "TV Cultura do Pará",
+        "https://www.portalcultura.com.br/",
+        "Site da emissora"
+      ],
+      [
+        "TV Cultura · SP",
+        "https://cultura.uol.com.br/",
+        "Site da emissora"
+      ]
+    ],
+    "RedeTV!": [
+      [
+        "RedeTV! Paraná",
+        "https://www.redetvparana.com.br",
+        "Site da emissora"
+      ]
+    ],
+    "Band": [
+      [
+        "Band",
+        "https://www.band.com.br/ao-vivo",
+        "Ao vivo no site"
+      ]
+    ],
+    "TV Brasil": [
+      [
+        "TV Brasil",
+        "https://tvbrasil.ebc.com.br/",
+        "Site da emissora"
+      ]
+    ]
+  };
   let stopLive;
   function renderLive(container) {
     const key = 'jf.tv.favorites';
@@ -1340,6 +1561,20 @@
     const recentKey = 'jf.tv.recent';
     let recent = [];
     try { recent = JSON.parse(localStorage.getItem(recentKey) || '[]').filter(n => liveChannels.some(c => c[0] === n)); } catch {}
+    const networkFor = name => {
+      if (name === 'Cultura Fast') return 'TV Cultura';
+      if (name === 'Rede TV! Mais') return 'RedeTV!';
+      return Object.keys(regionalSites).find(net => name === net || name.startsWith(net + ' '));
+    };
+    const networks = Object.entries(regionalSites).map(([net,sites]) => {
+      const local = liveChannels.flatMap(([name],i) => networkFor(name) === net ? [[name,i,'No JohnFlix']] : []);
+      return [net,[...local,...sites]];
+    });
+    for (const brand of ['Discovery','Cartoon','Gloob']) {
+      const variants = subscriptionChannels.filter(([name])=>name.startsWith(brand))
+        .map(([name,slug])=>[name,'https://www.clarotvmais.com.br/canal/'+slug,'Claro tv+ · assinatura']);
+      if (variants.length) networks.push([brand, variants]);
+    }
     const presets = ['Record SP','SBT Nova Mutum','TV Cultura','FIFA+ Brasil','SBT News','RedeTV! Paraná','Red Bull TV BR','VEJA+ TV','TV Câmara']
       .map(n => liveChannels.findIndex(c => c[0] === n)).filter(i => i >= 0);
     function mark(i) {
@@ -1366,15 +1601,23 @@
             </div>
             <button class="tv-star">${star}</button>
           </div>
-          <a class="tv-sbt" href="https://www.sbt.com.br/ao-vivo" target="_blank" rel="noopener noreferrer"><img src="/channels/sbtnacional.webp" alt="">SBT ao vivo · site oficial ↗</a>
+          <div class="tv-outlets"><a class="tv-caze" href="https://www.youtube.com/channel/UCZiYbVptd3PVPf4f6eR6UaQ/streams" target="_blank" rel="noopener noreferrer">CazéTV · YouTube ↗</a><a class="tv-sbt" href="https://www.sbt.com.br/ao-vivo" target="_blank" rel="noopener noreferrer"><img src="/channels/sbtnacional.webp" alt="">SBT · site oficial ↗</a></div>
           <div class="tv-shortcuts"><h2>Acesso rápido</h2><div>${presets.map(i=>`<button data-channel="${i}">${mark(i)}<span>${escapeHtml(liveChannels[i][0])}</span></button>`).join('')}</div></div>
         </div>
         <aside class="tv-browser" aria-label="Guia de canais">
           <div class="tv-guide-head"><h2>Guia de canais</h2><button>Ver atual</button></div>
           <label><svg width="19"  height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Buscar canal" placeholder="Buscar canal ou número"></label>
-          <div class="tv-access"><button aria-pressed="true">Ao vivo</button><button aria-pressed="false">Por assinatura</button></div>
+          <div class="tv-access"><button aria-pressed="true">Ao vivo</button><button aria-pressed="false">Assinatura</button><button aria-pressed="false">Redes</button></div>
           <div class="tv-filters">${['Todos','Favoritos','Recentes'].map(cat=>`<button>${cat}</button>`).join('')}</div>
           <div class="tv-sort"><select aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>${[...new Set(liveChannels.map(c=>c[1]))].sort().map(x=>`<option>${x}</option>`).join('')}</select><button class="tv-locate">Ver atual</button><span aria-live="polite"></span></div>
+          <div class="tv-networks" hidden>
+            ${networks.map(([net,items])=>`<details><summary>${net}<small>${items.length} opções</small></summary>
+              ${items.map(([name,url,kind])=>typeof url === 'number'
+                ? `<button data-channel="${url}">${name}<small>${kind}</small></button>`
+                : `<a href="${url}" target="_blank" rel="noopener noreferrer">${name} ↗<small>${kind}</small></a>`).join('')}
+            </details>`).join('')}
+            <p hidden>Nenhuma rede encontrada.</p>
+          </div>
           <div class="tv-sub" hidden>
             <p>Abra o canal na Claro tv+ e entre com sua conta. O acesso depende do seu pacote.</p>
             <div>${subscriptionChannels.map(([name,slug,genre])=>`<a href="https://www.clarotvmais.com.br/canal/${slug}" target="_blank" rel="noopener noreferrer"><span>${name}<small>${genre} · Claro tv+</small></span><b aria-hidden="true">↗</b></a>`).join('')}</div>
@@ -1412,26 +1655,47 @@
     const genreSelect = find('.tv-sort select');
     const failure = find('.tv-failure');
     const guide = find('.live-guide');
+    const caze = document.createElement('a');
+    caze.className = 'tv-caze-row';
+    caze.href = find('.tv-caze').href;
+    caze.target = '_blank';
+    caze.rel = 'noopener noreferrer';
+    caze.innerHTML = 'CazéTV ↗ <small>Esportes · YouTube oficial</small>';
+    caze.onclick = () => screen.querySelector('video')?.pause();
+    guide.prepend(caze);
     const access = [...container.querySelectorAll('.tv-access button')];
     const sub = find('.tv-sub');
     const links = [...sub.querySelectorAll('a')];
+    const regional = find('.tv-networks');
+    const groups = [...regional.querySelectorAll('details')];
     let paid = false;
     function displayAccess(value) {
-      paid = value;
-      sub.hidden = !paid;
+      paid = Boolean(value);
+      regional.hidden = value !== 2;
+      sub.hidden = Number(value) !== 1;
       guide.hidden = find('.tv-sort').hidden = find('.tv-filters').hidden = paid;
-      access.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(Boolean(i) === paid)));
-      query.placeholder = paid ? 'Buscar canal ou categoria' : 'Buscar canal ou número';
+      access.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i === Number(value))));
+      query.placeholder = value === 2 ? 'Buscar rede, cidade ou estado' : paid ? 'Buscar canal ou categoria' : 'Buscar canal ou número';
     }
     access.forEach((btn,i)=>btn.onclick=()=>{
       query.value = '';
-      displayAccess(Boolean(i));
+      displayAccess(i);
       filterGuide();
       sub.scrollTop = guide.scrollTop = 0;
     });
     links.forEach(link=>link.onclick=()=>screen.querySelector('video')?.pause());
-    find('.tv-sbt').onclick=()=>screen.querySelector('video')?.pause();
+    container.querySelectorAll('.tv-outlets a,.tv-networks a').forEach(a=>a.onclick=()=>screen.querySelector('video')?.pause());
     const steps = container.querySelectorAll('.tv-step button');
+    const variation = document.createElement('button');
+    variation.className = 'tv-variation';
+    variation.textContent = 'Ver variações';
+    variation.onclick = () => {
+      displayAccess(2);
+      query.value = networkFor(liveChannels[current][0]) || '';
+      filterGuide();
+      regional.scrollTop = 0;
+    };
+    find('.tv-meta').append(variation);
     let visible = [];
     function reveal(i) {
       const row = rows[i];
@@ -1455,6 +1719,16 @@
     });
     function filterGuide() {
       const term = normalize(query.value.trim());
+      groups.forEach((group,i) => {
+        const [net,items] = networks[i];
+        const entries = [...group.querySelectorAll('a,button')];
+        entries.forEach((entry,j) => {
+          entry.hidden = !normalize(net + ' ' + items[j][0]).includes(term);
+        });
+        group.hidden = entries.every(entry=>entry.hidden);
+        if (!regional.hidden) group.open = !!term && !group.hidden;
+      });
+      regional.lastElementChild.hidden = groups.some(group => !group.hidden);
       links.forEach((link,i) => {
         link.hidden = !normalize(subscriptionChannels[i].join(' ')).includes(term);
       });
@@ -1476,7 +1750,9 @@
       visible = rows.map((row,i) => i).filter(i => !rows[i].hidden).sort((a,b) => rows[a].style.order - rows[b].style.order);
       steps.forEach(btn => btn.disabled = !count || (count === 1 && visible[0] === current));
       find('.tv-sort span').textContent = count + (count === 1 ? ' canal' : ' canais');
-      empty.hidden = count > 0;
+      caze.hidden = category !== 'Todos' || (genreSelect.value && genreSelect.value !== 'Esportes') ||
+        !'cazetv case tv casetv caze tv esportes'.includes(term);
+      empty.hidden = count > 0 || !caze.hidden;
       empty.textContent = category === 'Favoritos' && !favorites.size ? 'Toque na estrela para salvar seus canais.' : 'Nenhum canal encontrado.';
     }
     tabs.forEach(tab=>tab.onclick = () => {
@@ -1487,6 +1763,7 @@
     });
     query.oninput = () => {
       const text = normalize(query.value.trim());
+      if (text.length >= 3 && !paid && networks.some(([net])=>normalize(net) === text)) displayAccess(2);
       if (text && !paid && !liveChannels.some(c => normalize(c[0]).includes(text)) &&
           subscriptionChannels.some(c => normalize(c[0]+' '+(c[3] || '')).includes(text))) displayAccess(true);
       filterGuide();
@@ -1497,6 +1774,7 @@
       stopLive?.();
       displayAccess(false);
       current = index;
+      variation.hidden = !networkFor(liveChannels[index][0]);
       failure.hidden = true;
       filterGuide();
       const [name,,url] = liveChannels[index];
