@@ -1693,36 +1693,10 @@
     }
     async function playVideo(url,name,automatic,attempt,reconnectChannel,isNTC) {
       const video = document.createElement('video');
-      video.controls = false;
-      video.playsInline = true;
-      video.disablePictureInPicture = true;
-      video.setAttribute('controlslist', 'nodownload noplaybackrate noremoteplayback nofullscreen');
+      video.controls = video.playsInline = true;
       video.muted = automatic;
       video.setAttribute('aria-label', name);
-      const bar = document.createElement('div');
-      bar.className = 'tv-minibar';
-      bar.style.cssText = 'position:absolute;right:12px;bottom:12px;left:12px;display:flex;align-items:center;gap:10px;justify-content:flex-end;padding:8px 12px;border-radius:14px;background:linear-gradient(transparent,#000a);z-index:5;transition:opacity .3s';
-      const mkBtn = (label, html) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.innerHTML = html; b.style.cssText = 'width:38px;height:38px;border-radius:50%;background:#000a;border:1px solid #ffffff30;color:#fff;display:grid;place-items:center;cursor:pointer'; return b; };
-      const volIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6"/></svg>';
-      const muteIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
-      const muteBtn = mkBtn('Silenciar', video.muted ? muteIcon : volIcon);
-      const vol = document.createElement('input');
-      vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = video.muted ? 0 : (video.volume || 1);
-      vol.setAttribute('aria-label', 'Volume');
-      vol.style.cssText = 'width:110px;accent-color:#6700E6';
-      const fsBtn = mkBtn('Tela cheia', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>');
-      const syncVol = () => { muteBtn.innerHTML = (video.muted || video.volume === 0) ? muteIcon : volIcon; vol.value = video.muted ? 0 : video.volume; };
-      muteBtn.onclick = () => { video.muted = !video.muted; if (!video.muted && video.volume === 0) video.volume = 1; syncVol(); };
-      vol.oninput = () => { video.volume = Number(vol.value); video.muted = Number(vol.value) === 0; syncVol(); };
-      video.onvolumechange = syncVol;
-      fsBtn.onclick = () => {
-        if (document.fullscreenElement) { document.exitFullscreen?.(); return; }
-        const target = screen;
-        (target.requestFullscreen?.() || video.webkitEnterFullscreen?.());
-      };
-      bar.append(muteBtn, vol, fsBtn);
-      screen.style.position = 'relative';
-      screen.replaceChildren(video, bar);
+      screen.replaceChildren(video);
       let hls, timer, reconnect, stopped = false, recovered = false, recorded = false;
       stopLive = () => {
         stopped = true;
@@ -1778,7 +1752,7 @@
           if (!native) return fail();
           video.src = url;
         } else {
-        hls = new Hls({ backBufferLength: 30, liveSyncDurationCount: 4, liveMaxLatencyDurationCount: 12, maxBufferLength: 40, maxMaxBufferLength: 60, maxBufferHole: 1.5, nudgeMaxRetry: 8, startFragPrefetch: true, manifestLoadingTimeOut: 8000, fragLoadingTimeOut: 15000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500, enableWorker: true });
+        hls = new Hls({ backBufferLength: 30, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 8, maxBufferLength: 20, maxMaxBufferLength: 40, maxBufferHole: 1.5, nudgeMaxRetry: 8, startFragPrefetch: true, manifestLoadingTimeOut: 8000, fragLoadingTimeOut: 15000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500, enableWorker: true });
         hls.on(Hls.Events.ERROR, (_, data) => {
           if (stopped || !data.fatal) return;
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
