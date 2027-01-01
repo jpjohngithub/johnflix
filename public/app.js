@@ -3996,6 +3996,7 @@
     const seq = state.loadSeq = (state.loadSeq || 0) + 1;
     const vod = usesVodServers(state.currentItem);
     state.vodSources = null;
+    state.vodIdentity = null;
     el.playerOverlay.classList.toggle('vod-player', vod);
     el.playerServerDrawer.classList.toggle('vod-sources', vod);
     $('streamPanel').classList.toggle('vod-sources', vod);
@@ -4042,7 +4043,10 @@
       if (currentLoadTargetId !== targetId || seq !== state.loadSeq) return;
       el.streamsLoading.classList.add('hidden');
 
-      if (vod) state.vodSources = data.streams || [];
+      if (vod) {
+        state.vodSources = data.streams || [];
+        acceptVodIdentity(item,data);
+      }
       if (item.type === 'movie' && data.movieIdentity?.id === item.id && data.movieIdentity.runtime) {
         state.movieIdentity = data.movieIdentity;
         item.runtime = data.movieIdentity.runtime;
@@ -4066,7 +4070,10 @@
       if (state.pendingAutoPlay && !state.currentStream) {
         state.pendingAutoPlay = false;
         state.autoPlayTesting = true;
-        if (bestFastPlayable) {
+        const waitForDirect = vod && data.hasPending && bestFastPlayable &&
+          (bestFastPlayable.playType === 'torrent' ||
+            (bestFastPlayable.addonId === 'framextv' && data.streams.some(s => s.addonId === 'fenixflix' && s.isDub)));
+        if (bestFastPlayable && !waitForDirect) {
           launchCloudPlayer(bestFastPlayable);
         } else if (data?.hasPending) {
           needsAutoPlayAfterFull = true;
@@ -4089,6 +4096,7 @@
             const merged = mergeStreamsPayload({ servers: data.servers || [], streams: vod ? state.vodSources : state.currentStreams }, fullData);
             if (vod) {
               state.vodSources = merged.streams;
+              acceptVodIdentity(item,fullData);
               for (const srv of merged.servers) if (srv.status === 'loading') srv.status = 'timeout';
             }
             state.currentStreams = selectTitleSources(merged.streams || [], item);
@@ -4129,7 +4137,10 @@
             renderStreamsList();
             renderPlayerDrawer();
             const isCurrentlyPlaying = el.cloudVideo && !el.cloudVideo.paused && el.cloudVideo.currentTime > 0.1;
-            if (seq !== state.manualLoadSeq && !isCurrentlyPlaying && needsAutoPlayAfterFull && !el.playerOverlay.classList.contains('hidden')) tryNextWorkingStream(null);
+            if (seq !== state.manualLoadSeq && !isCurrentlyPlaying && needsAutoPlayAfterFull && !el.playerOverlay.classList.contains('hidden')) {
+              if (vod && bestFastPlayable && !state.currentStream) launchCloudPlayer(bestFastPlayable);
+              else tryNextWorkingStream(null);
+            }
           });
       }
     } catch (err) {
@@ -4150,6 +4161,19 @@
 
   function usesVodServers(item) {
     return ['movie', 'series'].includes(item?.type) && !item.isVaultItem && !String(item.id).startsWith('vault:');
+  }
+
+  function acceptVodIdentity(item, data) {
+    const ref = data.sourceIdentity;
+    if (!ref || ref.id !== item.id || ref.type !== item.type || data.id !== currentLoadTargetId) return;
+    const year = parseInt(item.year || item.releaseInfo,10);
+    if (year && ref.year && year !== ref.year) return;
+    state.vodIdentity = ref;
+    if (item.type === 'movie' && ref.runtime) state.movieIdentity = ref;
+    if (item.name === 'Vídeo Compartilhado' && ref.name) {
+      item.name = ref.localized || ref.name;
+      el.modalTitle.textContent = item.name;
+    }
   }
 
   // Keep the player and the title page independent, but use the same catalogue.
@@ -4409,7 +4433,10 @@
             const title = s.serverLabel || name;
             const suffix = title.split(' • ').slice(1).join(' • ');
             const release = s.releaseTitle && !/^(?:\d{3,4}p|4k)$/i.test(s.releaseTitle.trim()) ? s.releaseTitle : '';
-            const sub = [suffix || (title.startsWith(name) ? '' : title), release].filter((v,i,a) => v && v !== name && a.indexOf(v) === i).join(' · ');
+            const alias = s.addonId === 'fenixflix' ? (s.rawTitle || '').split(' • ').pop().replace(/^[^\p{L}\p{N}]+/u,'') : '';
+            const label = suffix || alias || (title.startsWith(name) ? '' : title);
+            const sub = release && (s.playType === 'torrent' || s.addonId === 'plaviohd' || release.startsWith(label))
+              ? release : [label, release].filter((v,i,a) => v && v !== name && a.indexOf(v) === i).join(' · ');
             const tags = [s.quality, s.audio, s.playType === 'torrent' ? 'P2P' : '', s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && (s.seeds + ' seeds')].filter(Boolean);
             const playing = current && !el.cloudVideo.paused && el.cloudVideo.readyState >= 2;
             button.innerHTML = '<span class="stream-dot"></span><span class="stream-main"><strong class="stream-server-name">' +
@@ -5418,7 +5445,14 @@
         .replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
         .replace(/^(?:the|a|o|as|os) /, '');
       const meta = state.currentMeta || {};
-      const aliases = [item, ...(meta.id && meta.id === item.id ? [meta] : [])]
+      const identity = state.vodIdentity?.id === item.id && state.vodIdentity.type === item.type ? state.vodIdentity : null;
+      if (stream.addonId === 'framextv' && stream.lookupId) {
+        const target = item.type === 'series' ? item.id + ':' + state.currentSeason + ':' + state.currentEpisode : item.id;
+        return Boolean(identity && stream.lookupId === target && stream.lookupType === item.type &&
+          stream.lookupTmdb === identity.tmdbId && (stream.directUrl || stream.proxyUrl));
+      }
+      const aliases = [item, ...(meta.id && meta.id === item.id ? [meta] : []),
+        ...(identity ? [{name:identity.name, altName:identity.localized}] : [])]
         .flatMap(x => [x.name, x.title, x.originalTitle, x.originalName, x.altName,
           ...(Array.isArray(x.altNames) ? x.altNames : [])]).map(normalize).filter(Boolean);
       const title = stream.rawTitle || stream.releaseTitle || '';
@@ -5436,7 +5470,7 @@
           || Number(m[2] || m[4]) !== Number(state.currentEpisode))) return false;
       } else {
         if (episodes.length) return false;
-        const year = parseInt(item.year || item.releaseInfo || meta.year, 10);
+        const year = parseInt(item.year || item.releaseInfo || meta.year || identity?.year, 10);
         const release = first.match(/ (19\d\d|20\d\d)\b/);
         if (release && Number.isFinite(year) && Number(release[1]) !== year && !aliases.includes(first)) return false;
       }
@@ -6397,6 +6431,7 @@
       if (state.currentItem !== item || state.loadSeq !== seq) return;
       if (usesVodServers(item)) {
         state.vodSources = data.streams || [];
+        acceptVodIdentity(item,data);
         el.streamsLoading.classList.add('hidden');
       }
       state.currentStreams = selectTitleSources(data.streams || [], item);

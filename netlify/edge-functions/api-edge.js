@@ -1534,7 +1534,7 @@ export default async (request) => {
 
       const isFast = url.searchParams.get('fast') === '1';
       const compact = url.searchParams.get('compact') === '1';
-      const cacheFormat = compact ? 'compact' : 'full-payload';
+      const cacheFormat = compact ? 'compact2' : 'full-payload';
       const fullCacheKey = `streams:vod-f4f03c0:${cacheFormat}:full:${type}:${decodedId}`;
       const fastCacheKey = `streams:vod-f4f03c0:${cacheFormat}:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
@@ -1555,14 +1555,47 @@ export default async (request) => {
       const epNumber = idParts[2] || '1';
 
       // Resolve TMDB ID from Cinemeta in parallel so FrameXTV & Flix-Streams can query by TMDB ID
+      let sourceIdentity = null;
       const tmdbPromise = (async () => {
         try {
           const metaData = await fetchJson(`https://v3-cinemeta.strem.io/meta/${type}/${encodeURIComponent(baseImdb)}.json`, 2200);
-          return metaData?.meta?.moviedb_id || null;
+          const meta = metaData?.meta;
+          if (!compact) return meta?.moviedb_id || null;
+          if (!/^tt\d+$/.test(baseImdb) || meta?.id !== baseImdb || meta.type !== type ||
+              !/^\d+$/.test(String(meta.moviedb_id)) || !meta.name) return null;
+          sourceIdentity = {id:baseImdb, type, name:meta.name, year:parseInt(meta.year || meta.releaseInfo, 10),
+            runtime:meta.runtime, tmdbId:String(meta.moviedb_id)};
+          return sourceIdentity.tmdbId;
         } catch (e) {
           return null;
         }
       })();
+
+      // Resolve the Brazilian title in parallel. It is a matching hint only, never a video URL.
+      const localized = compact && !isFast ? tmdbPromise.then(async tmdbId => {
+        if (!tmdbId || !sourceIdentity.year) return;
+        const key = 'vod-pt:' + type + ':' + baseImdb + ':' + tmdbId;
+        const cached = getEdgeCache(key);
+        if (cached) { sourceIdentity.localized = cached; return; }
+        const path = '/' + (type === 'movie' ? 'movie' : 'tv') + '/' + tmdbId;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 1800);
+        try {
+          const response = await fetch('https://www.themoviedb.org' + path + '?language=pt-BR', {
+            headers:{'Accept-Language':'pt-BR,pt;q=0.9'}, signal:controller.signal
+          });
+          const url = new URL(response.url);
+          if (!response.ok || url.hostname !== 'www.themoviedb.org' ||
+              (url.pathname !== path && !url.pathname.startsWith(path + '-'))) return;
+          const html = await response.text();
+          const year = html.match(/<title[^>]*>[^<]*\((?:[^()<]* )?(\d{4})\)\s*[—-]/i)?.[1];
+          const title = html.match(/<meta\s+property="og:title"\s+content="([^"]{1,200})"/i)?.[1];
+          if (!title || Number(year) !== sourceIdentity.year || !html.includes('/title/' + baseImdb + '/')) return;
+          sourceIdentity.localized = title.replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"').trim();
+          setEdgeCache(key,sourceIdentity.localized,86400);
+        } catch { /* Continue with the exact ID and original name. */ }
+        finally { clearTimeout(timeout); }
+      }) : null;
 
       const activeAddons = MOVIE_ADDONS;
       const timeoutLimit = isFast ? 2000 : 5500;
@@ -1684,7 +1717,7 @@ export default async (request) => {
         ]);
       } else {
         await Promise.race([
-          Promise.all(addonTasks),
+          Promise.all([...addonTasks, localized]),
           new Promise((r) => setTimeout(r, 6000))
         ]);
       }
@@ -1739,13 +1772,23 @@ export default async (request) => {
       let allStreams = addonResults.flatMap((r) => r.streams);
       allStreams.sort(sortStreamsUniversal);
 
-      // Fallbacks cleanly disabled
+      // FrameXTV supplies technical labels only. Bind them to the exact lookup, including episode.
+      if (compact && sourceIdentity && (type === 'movie' ? decodedId === baseImdb : /^tt\d+:\d+:\d+$/.test(decodedId))) {
+        for (const stream of allStreams) {
+          if (stream.addonId === 'framextv') {
+            stream.lookupId = decodedId;
+            stream.lookupType = type;
+            stream.lookupTmdb = sourceIdentity.tmdbId;
+          }
+        }
+      }
 
       const bodyStr = JSON.stringify({
         id: decodedId,
         type,
         hasPending,
         totalStreams: allStreams.length,
+        sourceIdentity: sourceIdentity || undefined,
         servers: compact ? addonResults.map(({streams, ...server}) => server) : addonResults,
         streams: allStreams
       });
