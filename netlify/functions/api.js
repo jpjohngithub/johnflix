@@ -545,6 +545,30 @@ function normalizeStream(rawStream, addon) {
   };
 }
 
+function ntcProxyFetch(targetUrl, depth = 0) {
+  return new Promise((resolve, reject) => {
+    if (depth > 5) return reject(new Error('Too many redirects'));
+    const u = new URL(targetUrl);
+    const mod = u.protocol === 'http:' ? require('http') : require('https');
+    const req = mod.request(u, {
+      method: 'GET',
+      rejectUnauthorized: false,
+      headers: { 'User-Agent': 'VLC/3.0.18 LibVLC/3.0.18', Accept: '*/*' }
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return resolve(ntcProxyFetch(new URL(res.headers.location, targetUrl).toString(), depth + 1));
+      }
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode || 200, headers: res.headers, body: Buffer.concat(chunks), finalUrl: targetUrl }));
+    });
+    req.setTimeout(9000, () => { req.destroy(new Error('Timeout')); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 exports.handler = async (event) => {
   const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -561,6 +585,34 @@ exports.handler = async (event) => {
   const q = event.queryStringParameters || {};
 
   try {
+    if (rawPath === '/api/ntc-proxy') {
+      const target = q.url;
+      if (!target || !/^https?:\/\//i.test(target)) {
+        return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid url' }) };
+      }
+      const res = await ntcProxyFetch(target);
+      const ct = String(res.headers['content-type'] || '');
+      const isM3u8 = /mpegurl/i.test(ct) || /\.m3u8(?:[?#]|$)/i.test(target);
+      if (isM3u8) {
+        const text = res.body.toString('utf8').split(/\r?\n/).map((line) => {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith('#')) return line;
+          const abs = new URL(trimmed, res.finalUrl).toString();
+          return `/.netlify/functions/api/ntc-proxy?url=${encodeURIComponent(abs)}`;
+        }).join('\n');
+        return {
+          statusCode: res.status,
+          headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-cache' },
+          body: text
+        };
+      }
+      return {
+        statusCode: res.status,
+        headers: { ...headers, 'Content-Type': ct || 'video/mp2t', 'Cache-Control': 'no-cache' },
+        body: res.body.toString('base64'),
+        isBase64Encoded: true
+      };
+    }
     if (rawPath === '/api/addons') {
       if (q.ping === '1') {
         const statuses = await Promise.all(

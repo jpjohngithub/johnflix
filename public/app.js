@@ -1481,16 +1481,14 @@
       stopLive = () => { abort.abort(); stopLive = null; };
       try {
         const apiUrl = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
-        const r = await fetch(attempt ? '/api/proxy-stream?url=' + encodeURIComponent(apiUrl) : apiUrl,
+        const r = await fetch(attempt ? '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(apiUrl) : apiUrl,
           { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]) });
         const { streams } = await r.json();
         if (token !== generation || abort.signal.aborted) return;
         const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
         const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
         if (!stream) throw new Error();
-        const needsProxy = attempt > 0 || /^http:\/\//i.test(stream.url);
-        const proxyBase = /\.m3u8(?:[?#]|$)/i.test(stream.url) ? '/api/hls-proxy?url=' : '/api/proxy-stream?url=';
-        const playUrl = needsProxy ? proxyBase + encodeURIComponent(stream.url) : stream.url;
+        const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(stream.url);
         playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), attempt >= 1);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
