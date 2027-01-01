@@ -4,6 +4,8 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Range, Content-Type, Accept'
 };
 
+const redirectCache = new Map();
+
 export default async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const target = new URL(request.url).searchParams.get('url') || '';
@@ -11,6 +13,10 @@ export default async (request) => {
   try { current = new URL(target.replace(/\.m3u8(?=[?#]|$)/i, '.ts')); } catch { return new Response('bad url', { status: 400, headers: CORS }); }
   if (!/(^|\.)ntcstudios\.com\.br$/i.test(current.hostname)) return new Response('forbidden', { status: 403, headers: CORS });
 
+  const key = current.toString();
+  const cached = redirectCache.get(key);
+  if (cached && cached.exp > Date.now()) current = new URL(cached.url);
+  const origin = current.toString();
   const ctrl = new AbortController();
   request.signal?.addEventListener('abort', () => ctrl.abort());
   for (let hop = 0; hop < 6; hop++) {
@@ -34,7 +40,8 @@ export default async (request) => {
       current = next;
       continue;
     }
-    if (!res.ok || !res.body) return new Response('upstream ' + res.status, { status: 502, headers: CORS });
+    if (!res.ok || !res.body) { redirectCache.delete(key); return new Response('upstream ' + res.status, { status: 502, headers: CORS }); }
+    if (current.toString() !== key) redirectCache.set(key, { url: current.toString(), exp: Date.now() + 40000 });
     return new Response(res.body, {
       status: 200,
       headers: { ...CORS, 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }
