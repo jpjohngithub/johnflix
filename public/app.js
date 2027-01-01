@@ -1487,10 +1487,8 @@
         player = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: src }, {
           enableWorker: true,
           enableStashBuffer: true,
-          stashInitialSize: 384,
-          liveBufferLatencyChasing: true,
-          liveBufferLatencyMaxLatency: 8,
-          liveBufferLatencyMinRemain: 1.5,
+          stashInitialSize: 512,
+          liveBufferLatencyChasing: false,
           lazyLoadMaxDuration: 60,
           autoCleanupSourceBuffer: true,
           autoCleanupMaxBackwardDuration: 30,
