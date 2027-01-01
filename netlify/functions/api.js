@@ -545,6 +545,36 @@ function normalizeStream(rawStream, addon) {
   };
 }
 
+// NTC's public .m3u8 can stay frozen on an old media sequence while the real
+// live playlist keeps advancing on its streaming host. Requesting the .ts
+// variant without following redirects reveals the current live playlist URL.
+function ntcResolveLive(targetUrl) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(targetUrl.replace(/\.m3u8(?=[?#]|$)/i, '.ts')); } catch { return resolve(null); }
+    const mod = u.protocol === 'http:' ? require('http') : require('https');
+    const req = mod.request(u, {
+      method: 'GET',
+      rejectUnauthorized: false,
+      headers: { 'User-Agent': 'VLC/3.0.18 LibVLC/3.0.18', Accept: '*/*' }
+    }, (res) => {
+      res.resume();
+      res.destroy();
+      const loc = res.headers.location;
+      if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
+        try {
+          const next = new URL(loc, u);
+          if (/\.m3u8(?:[?#]|$)/i.test(next.pathname + next.search)) return resolve(next.toString());
+        } catch {}
+      }
+      resolve(null);
+    });
+    req.setTimeout(6000, () => { req.destroy(); resolve(null); });
+    req.on('error', () => resolve(null));
+    req.end();
+  });
+}
+
 function ntcProxyFetch(targetUrl, depth = 0) {
   return new Promise((resolve, reject) => {
     if (depth > 5) return reject(new Error('Too many redirects'));
@@ -567,6 +597,10 @@ function ntcProxyFetch(targetUrl, depth = 0) {
       const chunks = [];
       let size = 0, done = false;
       const isLiveTs = /\.ts(?:[?#]|$)/i.test(u.pathname + u.search) || /mp2t/i.test(String(res.headers['content-type'] || ''));
+      // Segments with a declared Content-Length are complete finite files: wait for them in full.
+      const declared = parseInt(res.headers['content-length'] || '0', 10);
+      const finite = isLiveTs && declared > 0 && declared < 12 * 1024 * 1024;
+      const maxBytes = finite ? declared + 188 : 188 * 16000;
       const finish = () => {
         if (done) return;
         done = true;
@@ -575,11 +609,11 @@ function ntcProxyFetch(targetUrl, depth = 0) {
         resolve({ status: res.statusCode || 200, headers: res.headers, body, finalUrl: targetUrl });
         res.destroy();
       };
-      const cap = setTimeout(finish, 5500);
+      const cap = setTimeout(finish, finite ? 20000 : 5500);
       res.on('data', (c) => {
         chunks.push(c);
         size += c.length;
-        if (isLiveTs && size >= 188 * 12000) { clearTimeout(cap); finish(); }
+        if (isLiveTs && size >= maxBytes) { clearTimeout(cap); finish(); }
       });
       res.on('end', () => { clearTimeout(cap); finish(); });
       res.on('error', () => { clearTimeout(cap); finish(); });
@@ -615,15 +649,29 @@ exports.handler = async (event) => {
       const ct = String(res.headers['content-type'] || '');
       const isM3u8 = /mpegurl/i.test(ct) || /\.m3u8(?:[?#]|$)/i.test(target);
       if (isM3u8) {
-        const text = res.body.toString('utf8').split(/\r?\n/).map((line) => {
+        let playlist = res;
+        let baseUrl = res.finalUrl || target;
+        if (/(^|\.)ntcstudios\.com\.br$/i.test(new URL(target).hostname)) {
+          const liveUrl = await ntcResolveLive(target);
+          if (liveUrl) {
+            try {
+              const live = await ntcProxyFetch(liveUrl);
+              const liveText = live.body.toString('utf8');
+              if (live.status === 200 && /#EXTM3U/i.test(liveText) && liveText !== res.body.toString('utf8')) {
+                playlist = live;
+                baseUrl = live.finalUrl || liveUrl;
+              }
+            } catch {}
+          }
+        }
+        const text = playlist.body.toString('utf8').split(/\r?\n/).map((line) => {
           const trimmed = line.trim();
-          if (trimmed.startsWith('#EXTINF')) return `#EXT-X-DISCONTINUITY\n${line}`;
           if (!trimmed || trimmed.startsWith('#')) return line;
-          const abs = new URL(trimmed, res.finalUrl).toString();
+          const abs = new URL(trimmed, baseUrl).toString();
           return `/.netlify/functions/api/ntc-proxy?url=${encodeURIComponent(abs)}`;
         }).join('\n');
         return {
-          statusCode: res.status,
+          statusCode: playlist.status,
           headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-cache' },
           body: text
         };
