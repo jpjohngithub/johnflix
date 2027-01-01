@@ -408,6 +408,19 @@ function encodeProxyHeaders(hdrObj) {
   }
 }
 
+function isBadVodSource(rawStream) {
+  const u = rawStream.url || '';
+  const t = `${rawStream.name || ''} ${rawStream.title || ''} ${rawStream.description || ''}`;
+  const hasSource = Boolean(rawStream.url || rawStream.infoHash);
+  if (!hasSource || /cloudflare-terms-of-service-abuse/i.test(u)) return true;
+  if (/bigtits|porn|xxx|erotic|adult\b|sex\b|sample\.mp4|fake[_-]?stream/i.test(`${u} ${t}`)) return true;
+  if (/\b(?:cinejoy|netmirror|multimovies|cinezo|4khdhub)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
+  if (/\b(?:fcxmb\.com|flonub\.com)\b/i.test(u)) return true;
+  if (/requer autentica[cç][aã]o|login necess[aá]rio|m[eé]todo n[aã]o autorizado|try the paid tier|go premium/i.test(t) && !rawStream.url) return true;
+  const isPromo = /\[official trailer\]|play trailer|open in stremio|install stremio/i.test(t);
+  return isPromo && !rawStream.url && !rawStream.infoHash;
+}
+
 function isBadSubServer(rawStream) {
   const u = rawStream.url || '';
   const t = `${rawStream.name || ''} ${rawStream.title || ''} ${rawStream.description || ''}`;
@@ -803,6 +816,153 @@ exports.handler = async (event) => {
     }
 
     const streamMatch = rawPath.match(/^\/api\/streams\/(movie|series|tv)\/(.+)$/);
+    // Movie and episode providers follow f4f03c0 independently of live TV.
+    if (streamMatch && ['movie', 'series'].includes(streamMatch[1])) {
+      const [, type, rawId] = streamMatch;
+      const decodedId = decodeURIComponent(rawId);
+      const encodedId = encodeURIComponent(decodedId);
+      const isFast = q.fast === '1';
+      const activeAddons = ADDONS;
+      const timeoutLimit = isFast ? 2000 : 5500;
+
+      // Fetch streams across all configured addons
+      const rawAddonTasks = activeAddons.map(async (addon) => {
+        let rawStreams = [];
+        let sourceStatus = 'offline';
+        let sourceError = null;
+        const startedAt = Date.now();
+
+        if (addon.id === 'tvdb_search') {
+          return { addon, rawStreams: [], sourceStatus: 'unsupported', sourceError: 'Catálogo de busca', latencyMs: 0 };
+        }
+        if (addon.id === 'magneto') {
+          try {
+            const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, isFast ? 2000 : 2800).catch(() => null);
+            if (Array.isArray(data?.streams) && data.streams.length > 0) rawStreams = data.streams.filter(s => !isBadVodSource(s));
+          } catch (_) {}
+          if (!rawStreams.length) {
+            try {
+              const tbData = await fetchJson(`https://torrentio.strem.fun/providers=micoleaodublado,comando,bludv,lapumia,ondebaixa/stream/${type}/${encodedId}.json`, isFast ? 2200 : 3800).catch(() => null);
+              if (Array.isArray(tbData?.streams)) {
+                rawStreams = tbData.streams.slice(0, 35).map(s => ({
+                  ...s,
+                  name: 'Magneto',
+                  title: (s.title || '').replace(/^Torrentio/i, 'Magneto')
+                }));
+              }
+            } catch (_) {}
+          }
+          sourceStatus = rawStreams.length ? 'available' : 'empty';
+          return { addon, rawStreams, sourceStatus, sourceError: null, latencyMs: Date.now() - startedAt };
+        }
+        if (addon.id === 'micoleao') {
+          try {
+            const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, isFast ? 2000 : 2800).catch(() => null);
+            if (Array.isArray(data?.streams) && data.streams.length > 0) rawStreams = data.streams.filter(s => !isBadVodSource(s));
+          } catch (_) {}
+          if (!rawStreams.length) {
+            try {
+              const tbData = await fetchJson(`https://torrentio.strem.fun/providers=micoleaodublado/stream/${type}/${encodedId}.json`, isFast ? 2200 : 3800).catch(() => null);
+              if (Array.isArray(tbData?.streams)) {
+                rawStreams = tbData.streams.slice(0, 35).map(s => ({
+                  ...s,
+                  name: 'Mico-Leão Dublado',
+                  title: (s.title || '').replace(/^Torrentio/i, 'Mico-Leão')
+                }));
+              }
+            } catch (_) {}
+          }
+          sourceStatus = rawStreams.length ? 'available' : 'empty';
+          return { addon, rawStreams, sourceStatus, sourceError: null, latencyMs: Date.now() - startedAt };
+        }
+
+        try {
+          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
+          if (Array.isArray(data?.streams)) rawStreams = data.streams.filter(s => !isBadVodSource(s));
+          sourceStatus = rawStreams.length ? 'available' : 'empty';
+        } catch (e) {
+          sourceError = String(e?.message || 'upstream error').slice(0, 120);
+        }
+
+        return { addon, rawStreams, sourceStatus, sourceError, latencyMs: Date.now() - startedAt };
+      });
+
+      let rawAddonResponses = [];
+      if (isFast) {
+        const fastCoreIds = new Set(['brazuca', 'torrentio', 'fenixflix', 'plaviohd', 'magneto', 'micoleao']);
+        const coreTasks = activeAddons.map((addon, idx) => fastCoreIds.has(addon.id) ? rawAddonTasks[idx] : null).filter(Boolean);
+        await Promise.race([
+          Promise.all(coreTasks),
+          new Promise((r) => setTimeout(r, 900))
+        ]);
+        rawAddonResponses = await Promise.all(
+          rawAddonTasks.map((p, idx) => {
+            const addon = activeAddons[idx];
+            return Promise.race([
+              p,
+              new Promise((resolve) => setTimeout(() => resolve({ addon, rawStreams: [], sourceStatus: 'loading', sourceError: null, latencyMs: 900 }), 0))
+            ]);
+          })
+        );
+      } else {
+        rawAddonResponses = await Promise.all(rawAddonTasks);
+      }
+
+      const sortStreamsUniversal = (a, b) => {
+        const rank = (s) => {
+          if (s.playType === 'direct' && !s.isHevcOrMkv && !/hd\.plavio\.site\/.*\/extract\//i.test(s.directUrl || '')) return 0;
+          if (s.playType === 'hls') return 1;
+          if (s.playType === 'direct') return 2;
+          if (s.playType === 'torrent' && s.proxyUrl) return 3;
+          return 4;
+        };
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        const isDegraded = (s) => (s.isHindi || /free\.flixnest\.app\/api\/(?:4khdhub|hdhub4u)\//i.test(s.directUrl || '') || /\b(?:cinejoy|netmirror|multimovies|cinezo)\b|dbonline\.tech-cdn\.top/i.test(`${s.serverLabel || ''} ${s.directUrl || ''}`)) ? 1 : 0;
+        const aDegraded = isDegraded(a);
+        const bDegraded = isDegraded(b);
+        if (aDegraded !== bDegraded) return aDegraded - bDegraded;
+        if (a.isDub !== b.isDub) return a.isDub ? -1 : 1;
+        if (a.is4k !== b.is4k) return a.is4k ? 1 : -1;
+        return (b.seeds || 0) - (a.seeds || 0);
+      };
+
+      const addonResults = rawAddonResponses.map(({ addon, rawStreams, sourceStatus, sourceError, latencyMs }) => {
+        const streams = rawStreams
+          .filter((s) => !isBadVodSource(s))
+          .map((s) => normalizeStream(s, addon))
+          .filter((s) => s && (s.proxyUrl || s.directUrl || s.infoHash || s.sourceUrl));
+        streams.sort(sortStreamsUniversal);
+
+        return {
+          addonId: addon.id,
+          addonName: addon.name,
+          badge: addon.badge,
+          color: addon.color,
+          isEnglishOnly: Boolean(addon.isEnglishOnly),
+          status: streams.length ? 'available' : rawStreams.length ? 'filtered' : sourceStatus,
+          sourceError,
+          latencyMs,
+          count: streams.length,
+          streams
+        };
+      });
+
+      const allStreams = addonResults.flatMap((r) => r.streams);
+      allStreams.sort(sortStreamsUniversal);
+
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({
+          id: decodedId,
+          type,
+          hasPending: Boolean(isFast),
+          totalStreams: allStreams.length,
+          servers: addonResults,
+          streams: allStreams
+        })
+      };
+    }
     if (streamMatch) {
       const [, type, rawId] = streamMatch;
       const decodedId = decodeURIComponent(rawId);
