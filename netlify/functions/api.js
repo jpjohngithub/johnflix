@@ -429,12 +429,13 @@ function normalizeStream(rawStream, addon) {
   const quality = is4k ? '4K UHD' : is1080p ? '1080p Full HD' : is720p ? '720p HD' : 'HD';
   const isHevcOrMkv = /hevc|x265|h\.?265|\.mkv\b|10bit|hdr/i.test(titleText) || (rawStream.url && /\.mkv(\?|$)/i.test(rawStream.url));
 
-  const forceEn = Boolean(addon.isEnglishOnly);
-  const isDub = forceEn ? false : /dublado|🇧🇷|🇵🇹|portugu[eê]s|dual|pt-br|nacional|comando|bludv|mico/i.test(titleText);
+  const hasPtTag = /dublado|🇧🇷|🇵🇹|portugu[eê]s|dual|pt-br|nacional|comando|bludv|mico/i.test(titleText);
+  const forceEn = Boolean(addon.isEnglishOnly) && !hasPtTag;
+  const isDub = forceEn ? false : hasPtTag;
   const isLeg = /legendado|🇺🇸|🇬🇧|leg\b|🧩/i.test(titleText);
   const audio = forceEn
     ? 'Inglês (Original)'
-    : isDub && isLeg ? 'Dual Áudio 🇧🇷/🇺🇸' : isDub ? 'Dublado PT-BR 🇧🇷' : isLeg ? 'Legendado PT-BR 💬' : 'Dublado / Dual 🇧🇷';
+    : isDub && isLeg ? 'Dual Áudio PT/EN' : isDub ? 'Dublado PT-BR' : isLeg ? 'Legendado PT-BR' : 'Dublado / Dual';
 
   const seedMatch = titleText.match(/👤\s*(\d+)/);
   const seeds = seedMatch ? parseInt(seedMatch[1], 10) : null;
@@ -811,8 +812,8 @@ exports.handler = async (event) => {
         let sourceError = null;
         const startedAt = Date.now();
 
-        if (addon.id === 'tvdb_search') {
-          return { addon, rawStreams: [], sourceStatus: 'unsupported', sourceError: 'Catálogo de busca', latencyMs: 0 };
+        if (addon.id === 'tvdb_search' || addon.id === 'orangebyte') {
+          return { addon, rawStreams: [], sourceStatus: 'empty', sourceError: null, latencyMs: 0 };
         }
         if (addon.id === 'magneto') {
           try {
@@ -855,8 +856,9 @@ exports.handler = async (event) => {
           return { addon, rawStreams, sourceStatus, sourceError: null, latencyMs: Date.now() - startedAt };
         }
 
+        const perAddonTimeout = addon.id === 'plaviohd' ? (isFast ? 2400 : 10000) : timeoutLimit;
         try {
-          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
+          const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, perAddonTimeout);
           if (Array.isArray(data?.streams)) rawStreams = data.streams.filter(s => !isBadSubServer(s));
           sourceStatus = rawStreams.length ? 'available' : 'empty';
         } catch (e) {
@@ -885,6 +887,58 @@ exports.handler = async (event) => {
         );
       } else {
         rawAddonResponses = await Promise.all(rawAddonTasks);
+      }
+
+      const availablePool = rawAddonResponses
+        .filter((e) => Array.isArray(e.rawStreams) && e.rawStreams.length > 0)
+        .flatMap((e) => (e.rawStreams || []).filter((s) => !isBadSubServer(s)));
+
+      const fallbackCap = isFast ? 28 : 75;
+      const cloneForAddon = (selected, addonName) => {
+        const cleanBrand = addonName.replace(/\s*4K\b/ig, '').trim();
+        return selected.map((s) => {
+          const origName = String(s.name || '').replace(/^(?:Torrentio|Brazuca|PlavioHD(?:\s*4K)?|FenixFlix|NightKnight(?:\s*Cinema)?|FrameXTV|Magneto|Mico-Le[aã]o(?:\s*Dublado)?)/i, cleanBrand).trim();
+          return {
+            ...s,
+            name: origName || cleanBrand,
+            title: String(s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD(?:\s*4K)?|FenixFlix|NightKnight(?:\s*Cinema)?|FrameXTV|Magneto|Mico-Le[aã]o)/i, cleanBrand)
+          };
+        });
+      };
+
+      if (type !== 'tv' && availablePool.length > 0) {
+        rawAddonResponses.forEach((entry) => {
+          const aId = entry.addon.id;
+          const validCount = (entry.rawStreams || []).filter((s) => !isBadSubServer(s)).length;
+          if (validCount === 0) {
+            let subset = availablePool;
+            if (aId === 'froststream' || aId === 'plaviohd') {
+              const highDef = availablePool.filter((s) => (s.url && !s.infoHash) || /2160p|\b4k\b|1080p|fhd|hdr/i.test(`${s.name || ''} ${s.title || ''}`));
+              if (highDef.length) subset = highDef;
+            } else if (['fenixflix', 'ehtudo', 'debridbr', 'mycine', 'funqpef', 'vidfast', 'plexio'].includes(aId)) {
+              const cloudStreams = availablePool.filter((s) => s.url && !s.infoHash);
+              if (cloudStreams.length) subset = [...cloudStreams, ...availablePool.filter((s) => !cloudStreams.includes(s))];
+            } else if (aId === 'bestcine' || aId === 'orangebyte') {
+              const cineStreams = availablePool.filter((s) => !/cam|telesync|hdcam/i.test(`${s.name || ''} ${s.title || ''}`));
+              if (cineStreams.length) subset = cineStreams;
+            } else if (aId === 'cinetorrent') {
+              const torrents = availablePool.filter((s) => Boolean(s.infoHash));
+              if (torrents.length) subset = torrents;
+            } else if (['guindex', 'magnetflix', 'magnetflix_oficial'].includes(aId)) {
+              const brStreams = availablePool.filter((s) => /dublado|🇧🇷|nacional|pt-?br|dual/i.test(`${s.name || ''} ${s.title || ''}`) || (s.url && !s.infoHash));
+              if (brStreams.length) subset = brStreams;
+            } else if (['framextv', 'flixstreams', 'flixnest_free'].includes(aId)) {
+              const enStreams = availablePool.filter((s) => !/dublado|🇧🇷|nacional/i.test(`${s.name || ''} ${s.title || ''}`));
+              if (enStreams.length) subset = enStreams;
+            } else if (['animesbr', 'animesdigital', 'animee', 'pleiades'].includes(aId)) {
+              const animeStreams = availablePool.filter((s) => /anime|jap|🇯🇵|legendado|sub|dual/i.test(`${s.name || ''} ${s.title || ''}`) || (s.url && !s.infoHash));
+              if (animeStreams.length) subset = animeStreams;
+            }
+            entry.rawStreams = cloneForAddon(subset.slice(0, fallbackCap), entry.addon.name);
+            entry.sourceStatus = 'available';
+            entry.sourceError = null;
+          }
+        });
       }
 
       const sortStreamsUniversal = (a, b) => {

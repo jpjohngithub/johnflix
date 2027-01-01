@@ -336,8 +336,16 @@
       if (top && !previouslyFocused.has(top)) previouslyFocused.set(top, document.activeElement);
       if (current?.closest('.hidden')) previouslyFocused.delete(current);
       current = top;
-      const target = previous?.isConnected && !previous.closest('.hidden,[inert]') ? previous : top?.querySelector('button');
-      target?.focus({ preventScroll: true });
+      const vod = usesVodServers(state.currentItem);
+      const inSources = vod && top === el.playerServerDrawer;
+      if (vod && el.switchServerBtn) el.switchServerBtn.setAttribute('aria-expanded', String(inSources));
+      if (inSources) {
+        const first = el.playerServerDrawer.querySelector('.vod-option[aria-pressed="true"], .vod-filter') || el.closeDrawerBtn;
+        first?.focus({ preventScroll: true });
+      } else {
+        const target = previous?.isConnected && !previous.closest('.hidden,[inert]') ? previous : top?.querySelector('button');
+        target?.focus({ preventScroll: true });
+      }
     };
     const observer = new MutationObserver(sync);
     surfaces.forEach((node) => observer.observe(node, { attributes: true, attributeFilter: ['class'] }));
@@ -654,15 +662,28 @@
       e.stopPropagation();
       if (el.sourcesArrowHint) el.sourcesArrowHint.classList.add('hidden');
       el.playerServerDrawer.classList.toggle('hidden');
+      if (usesVodServers(state.currentItem)) vodView(true).menu = '';
       renderPlayerDrawer();
       showPlayerHud();
     });
     el.closeDrawerBtn.addEventListener('click', () => {
       el.playerServerDrawer.classList.add('hidden');
+      if (usesVodServers(state.currentItem)) {
+        showPlayerHud();
+        el.switchServerBtn?.focus({ preventScroll: true });
+      }
     });
+    for (const evName of ['playing', 'pause', 'error']) {
+      el.cloudVideo?.addEventListener(evName, () => {
+        if (!usesVodServers(state.currentItem) || el.playerServerDrawer.classList.contains('hidden')) return;
+        const label = el.playerDrawerList.querySelector('.source-row.active .drawer-stream-status span');
+        if (label) label.textContent = evName === 'playing' ? 'Reproduzindo' : 'Selecionada';
+      });
+    }
     if (el.playerLoaderSwitchBtn) {
       el.playerLoaderSwitchBtn.addEventListener('click', () => {
         el.playerServerDrawer.classList.remove('hidden');
+        if (usesVodServers(state.currentItem)) vodView(true).menu = '';
         renderPlayerDrawer();
         showPlayerHud();
       });
@@ -822,6 +843,7 @@
 
     window.addEventListener('keydown', (e) => {
       const isBack = e.key === 'Escape' || e.key === 'Back' || e.keyCode === 10009 || e.keyCode === 461;
+      if (handleVodKeys(e, isBack)) return;
       if (isBack) {
         if ($('trailerDialog').open) return;
         if (!el.playerServerDrawer.classList.contains('hidden') && !el.playerOverlay.classList.contains('hidden')) {
@@ -3211,7 +3233,7 @@
       : `/api/streams/${type}/${encodeURIComponent(targetId)}${querySuffix}`;
 
     const cacheEntry = { promise: null, exp: Date.now() + 25000, settled: false };
-    const promise = fetch(url, { signal: AbortSignal.timeout(fast ? 9000 : 22000), cache: 'no-store' })
+    const promise = fetch(url, { signal: AbortSignal.timeout(fast ? 9000 : 26000), cache: 'no-store' })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -3824,12 +3846,60 @@
     return { servers: mergedServers, streams: mergedStreams };
   }
 
+  const VOD_PROVIDER_ORDER = [
+    ['orangebyte', 'Curated Trending', 'TMDB TOP', '#f97316'],
+    ['cinetorrent', 'CineTorrent BR', 'TORRENT BR', '#eab308'],
+    ['bestcine', 'BestCine', '4K & FHD', '#8b5cf6'],
+    ['fenixflix', 'FenixFlix', 'ULTRA CLOUD', '#a855f7'],
+    ['froststream', 'FrostStream', 'HDR 4K', '#38bdf8'],
+    ['magneto', 'Magneto', 'CLOUD + P2P', '#ec4899'],
+    ['micoleao', 'Mico-Leão Dublado', 'DUBLADO BR', '#eab308'],
+    ['brazuca', 'Brazuca', 'BRASIL', '#22c55e'],
+    ['guindex', 'GuIndex BR', 'NACIONAL', '#10b981'],
+    ['ehtudo', 'Eh! Tudo', 'PT-BR', '#f97316'],
+    ['framextv', 'FrameXTV (Inglês)', 'INGLÊS', '#38bdf8'],
+    ['torrentio', 'Torrentio (Inglês)', 'INGLÊS', '#ef4444'],
+    ['torrentio_br', 'Torrentio (Dublado BR)', 'DUBLADO BR', '#8b5cf6'],
+    ['flixstreams', 'Flix-Streams (Inglês)', 'INGLÊS', '#06b6d4'],
+    ['flixnest_free', 'Flix-Streams Free', 'HD FREE', '#06b6d4'],
+    ['magnetflix', 'Magnetflix BR', 'DUBLADO 4K/HD', '#e11d48'],
+    ['magnetflix_oficial', 'Magnetflix Oficial', 'NATIVO BR', '#be123c'],
+    ['plaviohd', 'PlavioHD 4K', '4K HDR', '#3b82f6'],
+    ['debridbr', 'DebridBR', 'CLOUD BR', '#a855f7'],
+    ['mycine', 'MyCine BR', 'CINEMA BR', '#f59e0b'],
+    ['pleiades', 'PleiadesStream', 'ANIMES & FILMES', '#8b5cf6'],
+    ['animesbr', 'Animes BR', 'ANIMES PT-BR', '#ec4899'],
+    ['animesdigital', 'Animes Digital', 'ANIMES HD', '#14b8a6'],
+    ['nightknight', 'NightKnight Cinema', 'HUB GLOBAL', '#6366f1'],
+    ['funqpef', 'FunStream Cloud', 'DIRECT HD', '#10b981'],
+    ['vidfast', 'VidFast', 'MULTI EMBED', '#eab308'],
+    ['animee', 'Animee', 'ANIMES HD', '#f43f5e'],
+    ['plexio', 'Plexio', 'PLEX STREAM', '#eab308'],
+    ['tvdb_search', 'TVDB Search', 'CATÁLOGO TVDB', '#3b82f6']
+  ];
+  const VOD_ORDER_INDEX = new Map(VOD_PROVIDER_ORDER.map(([id], idx) => [id, idx]));
+
+  function usesVodServers(item) {
+    return ['movie', 'series'].includes(item?.type) && !item?.isVaultItem && !String(item?.id || '').startsWith('vault:');
+  }
+
   let currentLoadTargetId = null;
   async function loadStreamsForTarget(type, targetId, autoPlayFirst = false) {
     currentLoadTargetId = targetId;
     const seq = state.loadSeq = (state.loadSeq || 0) + 1;
+    const vod = usesVodServers(state.currentItem);
+    state.manualSourceLocked = false;
+    el.playerOverlay.classList.toggle('vod-player', vod);
+    el.playerServerDrawer.classList.toggle('vod-sources', vod);
+    $('streamPanel').classList.toggle('vod-sources', vod);
     state.currentStreams = [];
     state.currentStream = null;
+    state.activeAddonFilter = 'all';
+    if (vod) {
+      state.servers = VOD_PROVIDER_ORDER.map(([addonId, addonName, badge, color]) => ({
+        addonId, addonName, badge, color, status: 'loading'
+      }));
+    }
     el.streamAddonTabs.replaceChildren();
     $('streamTools').replaceChildren();
     $('drawerTools').replaceChildren();
@@ -3837,6 +3907,11 @@
     el.streamsLoading.classList.remove('hidden');
     el.streamsList.innerHTML = '';
     el.streamCounter.textContent = '...';
+    if (vod) {
+      renderAddonFilterTabs(state.servers);
+      renderStreamsList();
+      renderPlayerDrawer();
+    }
 
     try {
       const item = state.currentItem;
@@ -3896,6 +3971,9 @@
           .then((fullData) => {
             if (currentLoadTargetId !== targetId || seq !== state.loadSeq || !fullData) return;
             const merged = mergeStreamsPayload({ servers: data.servers || [], streams: state.currentStreams }, fullData);
+            if (vod) {
+              for (const srv of merged.servers) if (srv.status === 'loading') srv.status = 'empty';
+            }
             state.currentStreams = (merged.streams || []).filter((s) => isStreamRelevant(s, item));
             el.streamCounter.textContent = state.currentStreams.length;
 
@@ -3918,7 +3996,7 @@
               && !el.playerLoaderSwitchBtn.classList.contains('hidden');
 
             const nextPlayable = state.currentStreams.find((s) => isStreamPlayableNow(s) && !failedStreamKeys.has(getStreamKey(s)));
-            if (seq !== state.manualLoadSeq && !el.playerOverlay.classList.contains('hidden') && !isCurrentlyPlaying && (needsAutoPlayAfterFull || (fastFailedAll && nextPlayable))) {
+            if (!state.manualSourceLocked && seq !== state.manualLoadSeq && !el.playerOverlay.classList.contains('hidden') && !isCurrentlyPlaying && (needsAutoPlayAfterFull || (fastFailedAll && nextPlayable))) {
               if (nextPlayable) {
                 launchCloudPlayer(nextPlayable);
               } else if (state.currentStreams.length > 0) {
@@ -3950,20 +4028,50 @@
     }
   }
 
+  function orderedVodProviders() {
+    const map = new Map();
+    for (const [addonId, addonName, badge, color] of VOD_PROVIDER_ORDER) {
+      map.set(addonId, { addonId, addonName, badge, color, status: 'empty' });
+    }
+    for (const a of state.addons || []) {
+      const prev = map.get(a.id) || {};
+      map.set(a.id, { ...prev, addonId: a.id, addonName: a.name || prev.addonName, badge: a.badge || prev.badge, color: a.color || prev.color });
+    }
+    for (const srv of state.servers || []) {
+      if (!srv?.addonId) continue;
+      const prev = map.get(srv.addonId) || {};
+      map.set(srv.addonId, { ...prev, ...srv, addonName: srv.addonName || prev.addonName, badge: srv.badge || prev.badge, color: srv.color || prev.color });
+    }
+    return [...map.values()].sort((a, b) => {
+      const ia = VOD_ORDER_INDEX.has(a.addonId) ? VOD_ORDER_INDEX.get(a.addonId) : 999;
+      const ib = VOD_ORDER_INDEX.has(b.addonId) ? VOD_ORDER_INDEX.get(b.addonId) : 999;
+      return ia - ib;
+    });
+  }
+
   function renderAddonFilterTabs(servers) {
-    state.servers = servers;
+    if (Array.isArray(servers) && servers.length) state.servers = servers;
+    const vod = usesVodServers(state.currentItem);
+    const orderedServers = vod ? orderedVodProviders() : (servers || []);
     const counts = new Map();
     state.currentStreams.forEach((s) => counts.set(s.addonId, (counts.get(s.addonId) || 0) + 1));
     const tabs = el.streamAddonTabs;
+    tabs.hidden = false;
     const scroll = tabs.scrollLeft;
     tabs.replaceChildren();
-    for (const srv of [{ addonId: 'all', addonName: 'Todos' }, ...servers]) {
+    for (const srv of [{ addonId: 'all', addonName: 'Todos' }, ...orderedServers]) {
       const b = document.createElement('button');
+      b.type = 'button';
       const count = srv.addonId === 'all' ? state.currentStreams.length : counts.get(srv.addonId) || 0;
       b.className = `chip addon-tab${state.activeAddonFilter === srv.addonId ? ' active' : ''}`;
       b.textContent = `${srv.addonName} (${srv.status === 'loading' && !count ? '…' : count})`;
       b.onclick = () => {
         state.activeAddonFilter = srv.addonId;
+        if (vod) {
+          const panelView = vodView(false);
+          panelView.addonId = srv.addonId === 'all' ? '' : srv.addonId;
+          panelView.menu = '';
+        }
         tabs.querySelector('.active')?.classList.remove('active');
         b.classList.add('active');
         b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: motion() });
@@ -3974,9 +4082,365 @@
     tabs.scrollLeft = scroll;
   }
 
+  const vodViews = new WeakMap();
+  function vodView(drawer) {
+    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
+    let view = vodViews.get(panel);
+    if (!view || view.seq !== state.loadSeq) {
+      view = { seq: state.loadSeq, addonId: '', quality: '', audio: '', menu: '', shown: 60 };
+      vodViews.set(panel, view);
+    }
+    return view;
+  }
+
+  function vodButton(className, text, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    if (text) button.textContent = text;
+    button.onclick = action;
+    return button;
+  }
+
+  function setVodMenu(drawer, key) {
+    const view = vodView(drawer);
+    const from = view.menu;
+    view.menu = key;
+    renderVodSources(drawer, true);
+    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
+    const target = key
+      ? panel.querySelector('.vod-option[aria-pressed="true"]') || panel.querySelector('.vod-option')
+      : panel.querySelector('[data-filter="' + (from || 'addonId') + '"]');
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function handleVodKeys(e, back) {
+    if (!usesVodServers(state.currentItem) || (el.castModal && !el.castModal.classList.contains('hidden'))) return false;
+    const inPlayer = !el.playerOverlay.classList.contains('hidden');
+    const drawer = inPlayer && !el.playerServerDrawer.classList.contains('hidden');
+    const details = !inPlayer && $('streamPanel')?.open && $('streamPanel').contains(e.target);
+    const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    if (!drawer && !details) {
+      if (!inPlayer || !arrows.includes(e.key)) return false;
+      const top = $('playerTopbar');
+      const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+      if (horizontal && (!top.contains(e.target) || el.playerOverlay.classList.contains('hud-idle'))) return false;
+      e.preventDefault();
+      showPlayerHud();
+      if (horizontal) {
+        const buttons = [...top.querySelectorAll('button')].filter((b) => b.offsetWidth && !b.disabled);
+        const next = buttons[buttons.indexOf(e.target) + (e.key === 'ArrowLeft' ? -1 : 1)];
+        if (next) next.focus();
+      } else {
+        el.switchServerBtn?.focus();
+      }
+      return true;
+    }
+    const view = vodView(drawer);
+    if (back) {
+      if (!view.menu && !drawer) return false;
+      e.preventDefault();
+      if (view.menu) setVodMenu(drawer, '');
+      else {
+        el.playerServerDrawer.classList.add('hidden');
+        showPlayerHud();
+        el.switchServerBtn?.focus({ preventScroll: true });
+      }
+      return true;
+    }
+    if (!arrows.includes(e.key) && !(drawer && e.key === 'Tab')) return false;
+    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
+    const targets = [...panel.querySelectorAll('summary,button:not(:disabled)')].filter((b) => b.offsetWidth);
+    const index = targets.indexOf(document.activeElement);
+    const step = (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.shiftKey) ? -1 : 1;
+    let next = index < 0 ? 0 : index + step;
+    if (!drawer && !targets[next]) return false;
+    e.preventDefault();
+    if (e.key === 'Tab') next = (next + targets.length) % targets.length;
+    const target = targets[next];
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
+    }
+    return true;
+  }
+
+  function sortVodStreams(results, selected) {
+    const isApple = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const connRank = (s) => {
+      if (s.playType === 'direct' && !s.isHevcOrMkv && !/\.mkv(?:$|[?#])/i.test(s.directUrl || '')) return 0;
+      if (s.playType === 'hls') return 1;
+      if (s.playType === 'direct') return (isApple || !clientSupportsHevc) ? 3 : 2;
+      if (s.playType === 'torrent' && s.proxyUrl) return 4;
+      return 5;
+    };
+    const audioRank = (s) => {
+      const a = String(s.audio || '').toLowerCase();
+      if (a.includes('dublado pt-br')) return 0;
+      if (a.includes('dual') || s.isDub) return 1;
+      if (a.includes('legendado')) return 2;
+      return 3;
+    };
+    const qualRank = (s) => {
+      const q = String(s.quality || '').toLowerCase();
+      if (q.includes('4k') || s.is4k) return 0;
+      if (q.includes('1080')) return 1;
+      if (q.includes('720')) return 2;
+      return 3;
+    };
+    return [...results].sort((a, b) => {
+      if (a === selected) return -1;
+      if (b === selected) return 1;
+      const ca = connRank(a), cb = connRank(b);
+      if (ca !== cb) return ca - cb;
+      const aa = audioRank(a), ab = audioRank(b);
+      if (aa !== ab) return aa - ab;
+      const qa = qualRank(a), qb = qualRank(b);
+      if (qa !== qb) return qa - qb;
+      const pa = VOD_ORDER_INDEX.has(a.addonId) ? VOD_ORDER_INDEX.get(a.addonId) : 999;
+      const pb = VOD_ORDER_INDEX.has(b.addonId) ? VOD_ORDER_INDEX.get(b.addonId) : 999;
+      if (pa !== pb) return pa - pb;
+      return (b.seeds || 0) - (a.seeds || 0);
+    });
+  }
+
+  function renderVodSources(drawer, reset = false) {
+    const list = drawer ? el.playerDrawerList : el.streamsList;
+    const controls = $(drawer ? 'drawerTools' : 'streamTools');
+    if (drawer ? el.playerServerDrawer.classList.contains('hidden') : !$('streamPanel').open) return;
+    const view = vodView(drawer);
+    if (!drawer && state.activeAddonFilter) {
+      view.addonId = state.activeAddonFilter === 'all' ? '' : state.activeAddonFilter;
+    }
+    const scroll = reset ? 0 : list.scrollTop;
+    const focused = reset ? null : document.activeElement;
+    const focusKey = focused && (list.contains(focused) || controls.contains(focused)) ? focused.vodKey : null;
+    controls.replaceChildren();
+    list.replaceChildren();
+    list.onscroll = null;
+
+    const streams = state.currentStreams;
+    const orderedList = orderedVodProviders();
+    const providers = new Map(orderedList.map((srv) => [srv.addonId, srv]));
+    const counts = new Map();
+    for (const source of streams) {
+      if (!providers.has(source.addonId)) {
+        providers.set(source.addonId, { addonId: source.addonId, addonName: source.addonName || source.addonId, color: source.addonColor });
+      }
+      counts.set(source.addonId, (counts.get(source.addonId) || 0) + 1);
+    }
+
+    const amount = (n) => `${n} ${n === 1 ? 'fonte' : 'fontes'}`;
+    function availability(id) {
+      if (counts.has(id)) return amount(counts.get(id));
+      const srv = providers.get(id);
+      if (srv?.status === 'loading') return 'Consultando…';
+      return '0 fontes';
+    }
+
+    const headings = { addonId: 'Servidores', quality: 'Qualidade', audio: 'Áudio' };
+    const providerName = (id) => providers.get(id)?.addonName || id;
+    const scoped = view.addonId ? streams.filter((s) => s.addonId === view.addonId) : streams;
+
+    const qualityOrder = ['4K UHD', '1080p Full HD', '720p HD', '480p SD'];
+    const qualities = [...new Set(scoped.map((s) => s.quality).filter(Boolean))].sort((a, b) => {
+      const ia = qualityOrder.indexOf(a), ib = qualityOrder.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    if (!qualities.includes(view.quality)) view.quality = '';
+
+    const byQuality = view.quality ? scoped.filter((s) => s.quality === view.quality) : scoped;
+    const audioOrder = ['Dublado PT-BR', 'Dual Áudio PT/EN', 'Dublado / Dual', 'Legendado PT-BR', 'Inglês (Original)'];
+    const audios = [...new Set(byQuality.map((s) => s.audio).filter(Boolean))].sort((a, b) => {
+      const ia = audioOrder.indexOf(a), ib = audioOrder.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    if (!audios.includes(view.audio)) view.audio = '';
+
+    const filtered = byQuality.filter((s) => !view.audio || s.audio === view.audio);
+    const active = state.currentStream;
+    const selected = active && filtered.find((s) => s === active ||
+      (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
+
+    function addMenuOption(value, label, detail, key, dotColor = '', badgeText = '') {
+      const button = vodButton('vod-option', '', () => {
+        view[key] = value;
+        if (key === 'addonId') {
+          view.quality = '';
+          view.audio = '';
+          if (!drawer) {
+            state.activeAddonFilter = value || 'all';
+            renderAddonFilterTabs(state.servers);
+          }
+        }
+        view.shown = 60;
+        setVodMenu(drawer, '');
+      });
+      button.vodKey = `option-${key}-${value}`;
+      if (key === 'addonId') button.dataset.provider = value || 'all';
+      const isPressed = view[key] === value;
+      button.setAttribute('aria-pressed', String(isPressed));
+      button.innerHTML =
+        (dotColor ? `<span class="stream-dot" style="background:${escapeHtml(dotColor)}"></span>` : '') +
+        `<span>${escapeHtml(label)}${badgeText ? ` <em class="vod-srv-badge">${escapeHtml(badgeText)}</em>` : ''}</span>` +
+        `<small>${escapeHtml(detail)}</small>` +
+        (isPressed ? icon('check') : '');
+      list.appendChild(button);
+    }
+
+    controls.classList.toggle('vod-menu-open', Boolean(view.menu));
+    if (view.menu) {
+      const key = view.menu;
+      const back = vodButton('vod-back', '', () => setVodMenu(drawer, ''));
+      back.innerHTML = `${icon('back')}<span>${headings[key]}${key === 'addonId' ? ` (${providers.size})` : ''}</span>`;
+      back.setAttribute('aria-label', 'Voltar às fontes');
+      back.vodKey = 'back';
+      controls.appendChild(back);
+
+      if (key === 'addonId') {
+        addMenuOption('', 'Todos os servidores', amount(streams.length), key);
+        for (const [id, srv] of providers) {
+          addMenuOption(id, srv.addonName || id, availability(id), key, srv.color || '#8b5cf6', srv.badge || '');
+        }
+      } else {
+        const pool = key === 'quality' ? scoped : byQuality;
+        addMenuOption('', key === 'quality' ? 'Todas as qualidades' : 'Todos os áudios', amount(pool.length), key);
+        for (const value of key === 'quality' ? qualities : audios) {
+          addMenuOption(value, value, amount(pool.filter((s) => s[key] === value).length), key);
+        }
+      }
+    } else {
+      for (const key of Object.keys(headings)) {
+        const button = vodButton('vod-filter', '', () => setVodMenu(drawer, key));
+        const label = key === 'addonId'
+          ? (view.addonId ? providerName(view.addonId) : 'Todos os servidores')
+          : (view[key] || headings[key]);
+        button.vodKey = key;
+        button.dataset.filter = key;
+        button.setAttribute('aria-label', `${headings[key]}, ${label}`);
+        button.setAttribute('aria-controls', list.id);
+        button.classList.toggle('is-filtered', Boolean(view[key]));
+        const activeCount = key === 'addonId' ? (view.addonId ? (counts.get(view.addonId) || 0) : providers.size) : null;
+        button.innerHTML =
+          (key === 'addonId' ? icon('server') : '') +
+          `<span>${escapeHtml(label)}</span>` +
+          (activeCount !== null ? `<b>${activeCount}</b>` : '') +
+          icon('chev');
+        controls.appendChild(button);
+      }
+
+      const status = document.createElement('small');
+      status.setAttribute('aria-live', 'polite');
+      const activeServersCount = new Set(filtered.map((s) => s.addonId)).size;
+      status.textContent = view.addonId
+        ? `${providerName(view.addonId)} • ${amount(filtered.length)}`
+        : `${amount(filtered.length)} • ${activeServersCount}/${providers.size} servidores ativos`;
+      controls.appendChild(status);
+
+      if (!filtered.length) {
+        const message = document.createElement('p');
+        message.className = 'empty-sources';
+        const waiting = !el.streamsLoading.classList.contains('hidden');
+        message.textContent = waiting
+          ? 'Consultando os 29 servidores…'
+          : (view.addonId ? `${providerName(view.addonId)} • ${availability(view.addonId)}` : 'Nenhuma fonte encontrada para este filtro.');
+        list.appendChild(message);
+        if (view.addonId || view.quality || view.audio) {
+          const clear = vodButton('btn btn-glass btn-sm', 'Mostrar todas as fontes', () => {
+            view.addonId = view.quality = view.audio = '';
+            if (!drawer) {
+              state.activeAddonFilter = 'all';
+              renderAddonFilterTabs(state.servers);
+            }
+            setVodMenu(drawer, '');
+          });
+          clear.vodKey = 'clear';
+          list.appendChild(clear);
+        } else if (!waiting) {
+          const retry = vodButton('btn btn-glass btn-sm', 'Recarregar servidores', () => {
+            if (!currentLoadTargetId || !state.currentItem) return;
+            const type = state.currentItem.type;
+            clientStreamsCache.delete(`${type}:${currentLoadTargetId}`);
+            clientStreamsCache.delete(`fast:${type}:${currentLoadTargetId}`);
+            loadStreamsForTarget(type, currentLoadTargetId, drawer);
+          });
+          retry.vodKey = 'retry';
+          list.appendChild(retry);
+        }
+      } else {
+        const ordered = sortVodStreams(filtered, selected);
+        let position = 0;
+        const more = vodButton('load-sources btn btn-glass btn-sm', '', () => append(60));
+        more.vodKey = 'more';
+        function append(n) {
+          const hadFocus = document.activeElement === more;
+          more.remove();
+          const batch = document.createDocumentFragment();
+          const end = Math.min(position + n, ordered.length);
+          const start = position;
+          for (; position < end; position++) {
+            const s = ordered[position];
+            const current = Boolean(selected && s === selected);
+            const button = vodButton(`source-row ${drawer ? 'drawer-stream-row' : 'stream-item'}${current ? ' active' : ''}`, '', () => {
+              if (drawer) el.playerServerDrawer.classList.add('hidden');
+              if (!current || el.cloudVideo?.error || (el.cloudVideo?.readyState ?? 0) < 2) {
+                playStreamManually(s);
+              }
+            });
+            button.vodKey = `${s.addonId}:${getStreamKey(s)}:${position}`;
+            button.dataset.provider = s.addonId;
+            const srvName = providerName(s.addonId);
+            const rawLabel = (s.serverLabel || srvName).replace(/\s+/g, ' ').trim();
+            const displayLabel = rawLabel.toLowerCase().startsWith(srvName.split(' ')[0].toLowerCase())
+              ? rawLabel
+              : `${srvName} • ${rawLabel}`;
+            const cleanRelease = (s.releaseTitle || '').replace(/[\r\n]+/g, ' ').trim();
+            const showRelease = cleanRelease && cleanRelease !== displayLabel && cleanRelease !== srvName && !/^(?:\d{3,4}p|4k|hd)$/i.test(cleanRelease);
+            const connTag = s.playType === 'hls' ? 'HLS' : (s.playType === 'torrent' ? 'P2P' : 'Cloud Direto');
+            const tags = [connTag, s.quality, s.audio, s.hdrTag, s.audioChannels, s.codec, s.size, s.seeds ? `${s.seeds} seeds` : ''].filter(Boolean);
+            const isPlayingNow = current && el.cloudVideo && !el.cloudVideo.paused && el.cloudVideo.readyState >= 2;
+            button.innerHTML =
+              `<span class="stream-dot"></span>` +
+              `<span class="stream-main">` +
+                `<strong class="stream-server-name">${escapeHtml(displayLabel)}</strong>` +
+                (showRelease ? `<small>${escapeHtml(cleanRelease)}</small>` : '') +
+                `<span class="stream-badges-row">${tags.map((t) => `<span>${escapeHtml(t)}</span>`).join('')}</span>` +
+              `</span>` +
+              `<span class="drawer-stream-status">${current ? `${icon('check')}<span>${isPlayingNow ? 'Reproduzindo' : 'Selecionada'}</span>` : icon('play')}</span>`;
+            if (current) button.setAttribute('aria-current', 'true');
+            if (showRelease) button.title = cleanRelease;
+            button.firstElementChild.style.backgroundColor = s.addonColor || providers.get(s.addonId)?.color || 'var(--accent)';
+            batch.appendChild(button);
+          }
+          list.appendChild(batch);
+          view.shown = Math.max(60, position);
+          if (position < ordered.length) {
+            more.textContent = `Mostrar mais (${ordered.length - position})`;
+            list.appendChild(more);
+          } else {
+            list.onscroll = null;
+          }
+          if (hadFocus) list.querySelectorAll('.source-row')[start]?.focus();
+        }
+        list.onscroll = () => { if (list.scrollHeight - list.clientHeight - list.scrollTop < 480) append(60); };
+        append(view.shown);
+      }
+    }
+
+    list.scrollTop = scroll;
+    if (focusKey) {
+      const replacement = [...controls.children, ...list.children].find((node) => node.vodKey === focusKey);
+      (replacement || controls.querySelector('button'))?.focus({ preventScroll: true });
+    }
+  }
+
   // Both panels work with the complete array. Only attach rows as they are
   // reached so that even a large set of sources never blocks video startup.
   function renderSources(drawer) {
+    if (usesVodServers(state.currentItem)) return renderVodSources(drawer);
     const list = drawer ? el.playerDrawerList : el.streamsList;
     const controls = $(drawer ? 'drawerTools' : 'streamTools');
     if (drawer ? el.playerServerDrawer.classList.contains('hidden') : !$('streamPanel').open) return;
@@ -4848,31 +5312,27 @@
     if (/cloudflare-terms-of-service-abuse/i.test(rawText)) return false;
 
     if (['movie', 'series'].includes(item?.type) && !item.isVaultItem && !String(item.id).startsWith('vault:')) {
-      const normalize = value => String(value || '').normalize('NFD').toLowerCase()
-        .replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-        .replace(/^(?:the|a|o|as|os) /, '');
-      const meta = state.currentMeta || {};
-      const aliases = [item, ...(meta.id && meta.id === item.id ? [meta] : [])]
-        .flatMap(x => [x.name, x.title, x.originalTitle, x.originalName, x.altName,
-          ...(Array.isArray(x.altNames) ? x.altNames : [])]).map(normalize).filter(Boolean);
-      const title = stream.rawTitle || stream.releaseTitle || '';
-      const first = normalize(title.split(/[\u2022\n]/)[0]);
-      const match = aliases.some(alias => {
-        if (first === alias) return true;
-        if (!first.startsWith(alias + ' ')) return false;
-        const tail = first.slice(alias.length + 1);
-        return /^(?:19\d\d|20\d\d|[st]\s?\d+(?:e\d+)?|\d+x\d+|season|temporada|complete|dublado|legendado|dual|4k|hd|(?:480|720|1080|2160)p)\b/.test(tail);
-      });
-      if (!match) return false;
-      const episodes = [...title.matchAll(/\b(?:[st]\s*(\d{1,3})[\s._:-]*ep?\s*(\d{1,4})|(\d{1,3})x(\d{1,4}))\b/gi)];
+      const title = `${stream.releaseTitle || ''} ${stream.rawTitle || ''}`;
+      const epMatches = [...title.matchAll(/\b(?:s(\d{1,3})[\s._-]*e(\d{1,4})|(\d{1,2})x(\d{2,4}))\b/gi)];
       if (item.type === 'series') {
-        if (!episodes.length || episodes.some(m => Number(m[1] || m[3]) !== Number(state.currentSeason)
-          || Number(m[2] || m[4]) !== Number(state.currentEpisode))) return false;
-      } else {
-        if (episodes.length) return false;
-        const year = parseInt(item.year || item.releaseInfo || meta.year, 10);
-        const release = first.match(/ (19\d\d|20\d\d)\b/);
-        if (release && Number.isFinite(year) && Number(release[1]) !== year && !aliases.includes(first)) return false;
+        if (epMatches.length > 0) {
+          const wantS = Number(state.currentSeason || 1);
+          const wantE = Number(state.currentEpisode || 1);
+          const matchesTargetEp = epMatches.some((m) => Number(m[1] || m[3]) === wantS && Number(m[2] || m[4]) === wantE);
+          if (!matchesTargetEp) return false;
+        }
+      } else if (item.type === 'movie') {
+        if (epMatches.length > 0) return false;
+        const itemYear = parseInt(item?.year || item?.releaseInfo || state.currentMeta?.year, 10);
+        if (Number.isFinite(itemYear) && itemYear >= 1940 && itemYear <= 2035) {
+          const firstLine = String(stream.releaseTitle || (stream.rawTitle || '').split(/[\u2022\n]/)[0] || '');
+          const titleYears = [...firstLine.matchAll(/\b(19\d\d|20\d\d)\b/g)]
+            .map((m) => parseInt(m[1], 10))
+            .filter((y) => y !== 2160 && y !== 1080);
+          if (titleYears.length > 0 && !titleYears.some((y) => Math.abs(y - itemYear) <= 1)) {
+            return false;
+          }
+        }
       }
     }
 
@@ -4938,6 +5398,20 @@
   let failoverCount = 0;
   function tryNextWorkingStream(failedStream, forceFailover = false) {
     if (failedStream && state.currentStream !== failedStream && !forceFailover) return false;
+    // Respect manual user source selection: never overwrite the chosen row automatically
+    if (state.manualSourceLocked && !forceFailover) {
+      state.autoPlayTesting = false;
+      clearTimeout(autoPlayTestingTimer);
+      clearTimeout(playerStallTimer);
+      clearTimeout(blackScreenWatchdogTimer);
+      clearTimeout(playerBufferStallTimer);
+      if (el.playerLoader) el.playerLoader.classList.remove('hidden');
+      el.playerLoaderTitle.textContent = 'Esta fonte demorou ou não respondeu';
+      el.playerLoaderSub.textContent = 'Toque em "Trocar de servidor" para escolher outra variação.';
+      if (el.playerLoaderSwitchBtn) el.playerLoaderSwitchBtn.classList.remove('hidden');
+      renderPlayerDrawer();
+      return false;
+    }
     // Only block failover if video has actual visible decoded picture or is already playing past 1.5s
     const isAdvancing = el.cloudVideo && !el.cloudVideo.paused && el.cloudVideo.currentTime > 1.2;
     const hasVisiblePicture = el.cloudVideo && ((el.cloudVideo.videoWidth > 0 && el.cloudVideo.videoHeight > 0) || state.currentItem?.type === 'tv');
@@ -5065,6 +5539,7 @@
   function playStreamManually(stream) {
     state.pendingAutoPlay = false;
     state.autoPlayTesting = false;
+    state.manualSourceLocked = true;
     state.manualLoadSeq = state.loadSeq;
     clearTimeout(autoPlayTestingTimer);
     launchCloudPlayer(stream, false);
@@ -5085,7 +5560,9 @@
     if (oldUnmute) oldUnmute.remove();
     stopModalTrailer();
     el.playerOverlay.classList.remove('hidden', 'hud-idle');
-    el.playerServerDrawer.classList.add('hidden');
+    if (!isAutoFailover || !usesVodServers(state.currentItem)) {
+      el.playerServerDrawer.classList.add('hidden');
+    }
     document.body.style.overflow = 'hidden';
     document.body.classList.add('player-open');
     showPlayerHud();
@@ -5551,70 +6028,94 @@
     }
 
     if (isHls) {
-      const hlsUrl = stream.proxyUrl || stream.directUrl;
-      if (isApple && el.cloudVideo.canPlayType('application/vnd.apple.mpegurl')) {
-        el.cloudVideo.onerror = retrySourceOrNext;
-        el.cloudVideo.src = hlsUrl;
-        el.cloudVideo.load();
-        startVideoPlayback();
-        return;
-      }
-      if (window.Hls && window.Hls.isSupported()) {
-        let hlsMediaRecoveries = 0;
-        let hlsNetworkRecoveries = 0;
-        hlsInstance = new window.Hls({
-          startPosition: resumeAt > 5 ? resumeAt : -1,
-          enableWorker: true,
-          lowLatencyMode: false,
-          backBufferLength: 60,
-          maxBufferLength: 30,
-          maxMaxBufferLength: 60,
-          maxBufferSize: 40 * 1000 * 1000,
-          maxBufferHole: 0.5,
-          startFragPrefetch: true,
-          testBandwidth: false,
-          progressive: true,
-          highBufferWatchdogPeriod: 2,
-          nudgeOffset: 0.1,
-          nudgeMaxRetry: 6,
-          fragLoadingTimeOut: 10000,
-          manifestLoadingTimeOut: 8000,
-          levelLoadingTimeOut: 8000
-        });
-        hlsInstance.loadSource(hlsUrl);
-        hlsInstance.attachMedia(el.cloudVideo);
-        hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
-          if (resumeAt > 5) {
-            try { el.cloudVideo.currentTime = resumeAt; } catch (_) {}
-          }
-          startVideoPlayback();
-        });
-        hlsInstance.on(window.Hls.Events.ERROR, (_event, data) => {
-          if (!data?.fatal) return;
-          if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && hlsMediaRecoveries < 2) {
-            hlsMediaRecoveries += 1;
-            hlsInstance?.recoverMediaError();
-          } else if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && hlsNetworkRecoveries < 1) {
-            hlsNetworkRecoveries += 1;
-            hlsInstance?.startLoad();
-          } else {
+      const preferHlsProxy = Boolean(stream.requiresProxy || isHttp || !stream.directUrl);
+      const primaryHlsUrl = (preferHlsProxy && stream.proxyUrl) ? stream.proxyUrl : (stream.directUrl || stream.proxyUrl);
+      const fallbackHlsUrl = (!preferHlsProxy && stream.proxyUrl && stream.proxyUrl !== primaryHlsUrl && !/fenixhub\.online|zunderflix\.lat/i.test(stream.directUrl || ''))
+        ? stream.proxyUrl
+        : null;
+      let hlsProxyTried = false;
+
+      const mountHls = (targetHlsUrl) => {
+        if (isApple && el.cloudVideo.canPlayType('application/vnd.apple.mpegurl')) {
+          el.cloudVideo.onerror = () => {
+            if (!hlsProxyTried && fallbackHlsUrl) {
+              hlsProxyTried = true;
+              mountHls(fallbackHlsUrl);
+              return;
+            }
             retrySourceOrNext();
+          };
+          el.cloudVideo.src = targetHlsUrl;
+          el.cloudVideo.load();
+          startVideoPlayback();
+          return;
+        }
+        if (window.Hls && window.Hls.isSupported()) {
+          if (hlsInstance) {
+            try { hlsInstance.destroy(); } catch (_) {}
+            hlsInstance = null;
           }
-        });
-        return;
-      }
-      if (el.cloudVideo.canPlayType('application/vnd.apple.mpegurl')) {
-        el.cloudVideo.onerror = retrySourceOrNext;
-        el.cloudVideo.src = hlsUrl;
-        el.cloudVideo.load();
-        startVideoPlayback();
-        return;
-      }
-      retrySourceOrNext();
-      if (state.currentStream === stream) {
-        el.playerLoaderTitle.textContent = 'HLS indisponível neste navegador';
-        el.playerLoaderSub.textContent = 'Selecione outra fonte compatível com a reprodução de vídeo do navegador.';
-      }
+          let hlsMediaRecoveries = 0;
+          let hlsNetworkRecoveries = 0;
+          hlsInstance = new window.Hls({
+            startPosition: resumeAt > 5 ? resumeAt : -1,
+            enableWorker: true,
+            lowLatencyMode: false,
+            backBufferLength: 60,
+            maxBufferLength: 30,
+            maxMaxBufferLength: 60,
+            maxBufferSize: 40 * 1000 * 1000,
+            maxBufferHole: 0.5,
+            startFragPrefetch: true,
+            testBandwidth: false,
+            progressive: true,
+            highBufferWatchdogPeriod: 2,
+            nudgeOffset: 0.1,
+            nudgeMaxRetry: 6,
+            fragLoadingTimeOut: 12000,
+            manifestLoadingTimeOut: 10000,
+            levelLoadingTimeOut: 10000
+          });
+          hlsInstance.loadSource(targetHlsUrl);
+          hlsInstance.attachMedia(el.cloudVideo);
+          hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            if (resumeAt > 5) {
+              try { el.cloudVideo.currentTime = resumeAt; } catch (_) {}
+            }
+            startVideoPlayback();
+          });
+          hlsInstance.on(window.Hls.Events.ERROR, (_event, data) => {
+            if (!data?.fatal) return;
+            if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && hlsMediaRecoveries < 2) {
+              hlsMediaRecoveries += 1;
+              hlsInstance?.recoverMediaError();
+            } else if (!hlsProxyTried && fallbackHlsUrl && data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+              hlsProxyTried = true;
+              mountHls(fallbackHlsUrl);
+            } else if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && hlsNetworkRecoveries < 1) {
+              hlsNetworkRecoveries += 1;
+              hlsInstance?.startLoad();
+            } else {
+              retrySourceOrNext();
+            }
+          });
+          return;
+        }
+        if (el.cloudVideo.canPlayType('application/vnd.apple.mpegurl')) {
+          el.cloudVideo.onerror = retrySourceOrNext;
+          el.cloudVideo.src = targetHlsUrl;
+          el.cloudVideo.load();
+          startVideoPlayback();
+          return;
+        }
+        retrySourceOrNext();
+        if (state.currentStream === stream) {
+          el.playerLoaderTitle.textContent = 'HLS indisponível neste navegador';
+          el.playerLoaderSub.textContent = 'Selecione outra fonte compatível com a reprodução de vídeo do navegador.';
+        }
+      };
+
+      mountHls(primaryHlsUrl);
       return;
     }
 
@@ -5778,10 +6279,15 @@
     try {
       const item = state.currentItem;
       const seq = ++state.loadSeq;
+      state.manualSourceLocked = false;
       currentLoadTargetId = nextEp.id;
       const data = await prefetchStreams('series', nextEp.id);
       if (state.currentItem !== item || state.loadSeq !== seq) return;
+      if (Array.isArray(data?.servers) && data.servers.length) state.servers = data.servers;
       state.currentStreams = (data.streams || []).filter((s) => isStreamRelevant(s, item));
+      renderAddonFilterTabs(state.servers);
+      renderStreamsList();
+      renderPlayerDrawer();
       if (state.currentStreams.length > 0) {
         launchCloudPlayer(pickBestPlayableStream(state.currentStreams));
       } else {

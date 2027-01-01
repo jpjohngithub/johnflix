@@ -702,3 +702,91 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .ntc-pages button{background:#ffffff0e;padding:9px 13px;border-radius:12px;font-size:13px}
 .ntc-pages button:disabled{opacity:.4}
 @media(max-width:900px){.ntc-panel{height:max(300px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 247px))}}
+
+/* Seletor universal de servidores e fontes (Desktop, Fullscreen, Mobile Touch, Safari/iOS e Smart TV) */
+.player-drawer.vod-sources{
+  z-index:110;background:#121218f8;backdrop-filter:blur(18px);overflow:hidden;
+  width:100%;max-width:510px;min-height:0;
+  padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right))
+}
+.vod-sources .drawer-header{flex:none;font-size:19px}
+.vod-sources .source-tools{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  flex:none;margin:12px 0 10px;min-width:0
+}
+.vod-sources .source-tools small{
+  grid-column:1/-1;margin:2px 0 0;text-align:left;font-size:12px;font-weight:650;color:#bcbac8
+}
+.vod-sources .vod-filter,.vod-sources .vod-back,.vod-sources .vod-option{
+  display:flex;align-items:center;gap:9px;min-width:0;min-height:44px;width:100%;border-radius:10px;
+  padding:10px 12px;font-size:14px;font-weight:650;text-align:left;color:#fff
+}
+.vod-sources .vod-filter,.vod-sources .vod-back{background:#21212b;border:1px solid var(--line)}
+.vod-sources .vod-filter[data-filter="addonId"],.vod-sources .vod-back{grid-column:1/-1}
+.vod-sources .vod-filter span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vod-sources .vod-filter b{padding:2px 8px;border-radius:8px;background:#ffffff16;font-size:12px}
+.vod-sources .vod-filter.is-filtered,.vod-sources .vod-option[aria-pressed=true]{
+  border-color:rgba(var(--accent-rgb),.9);background:rgba(var(--accent-rgb),.22)
+}
+.vod-sources .vod-option{min-height:48px;border-bottom:1px solid #ffffff0d;border-radius:9px}
+.vod-sources .vod-option>span:not(.stream-dot){min-width:0;flex:1;overflow-wrap:anywhere}
+.vod-sources .vod-srv-badge{
+  font-style:normal;font-size:10px;font-weight:750;letter-spacing:.04em;
+  padding:2px 6px;margin-left:5px;border-radius:5px;background:#ffffff14;color:#d6d3e4;vertical-align:middle
+}
+.vod-sources .vod-option small{margin-left:auto;font-size:12px;white-space:nowrap;color:#c2c0cf;font-weight:700}
+.vod-sources .vod-option[aria-pressed=true] small{color:#fff}
+.vod-sources .drawer-list,.vod-sources .streams-list{
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;
+  -webkit-overflow-scrolling:touch;scrollbar-color:#726985 transparent;min-width:0;padding:2px 0 18px;
+  scroll-padding-block:6px
+}
+.vod-sources .drawer-list{flex:1 1 0%;min-height:0}
+.vod-sources .source-row{padding:12px 10px;gap:10px;min-height:62px;align-items:center;border-bottom:1px solid #ffffff0a}
+.vod-sources .stream-dot{width:8px;height:8px;flex:none;border-radius:50%}
+.vod-sources .stream-server-name{font-size:14px;line-height:1.3}
+.vod-sources .stream-main small{font-size:12px;font-weight:550;color:#b8b6c5;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vod-sources .stream-badges-row{gap:5px;margin-top:5px}
+.vod-sources .stream-badges-row span{font-size:11px;line-height:1.3;padding:3px 7px;border-radius:6px}
+.vod-sources .drawer-stream-status{display:flex;align-items:center;gap:5px;flex:none;color:#c9c8d2}
+.vod-sources .source-row.active .drawer-stream-status{color:#e2ceff;max-width:none;font-size:11px}
+.vod-sources .source-row.active .drawer-stream-status:before{content:none}
+.vod-sources .empty-sources{padding:20px 8px 10px;color:#c8c5d4;text-align:center;overflow-wrap:anywhere}
+.vod-sources .empty-sources + button,.vod-sources .load-sources{display:flex;margin:10px auto;min-height:42px}
+.vod-sources button:focus-visible,.smart-tv-mode .vod-sources button:focus{
+  outline:2px solid #e1cdff;outline-offset:-2px;background-color:rgba(var(--accent-rgb),.3)
+}
+@media(hover:hover){
+  .vod-sources .vod-filter:hover,.vod-sources .vod-option:hover,.vod-sources .vod-back:hover{background-color:#32313d}
+}
+@media(max-width:760px){
+  .vod-player #switchServerBtn{width:auto;min-width:44px;padding:0 11px;gap:6px}
+  .vod-player #switchServerBtn span{display:inline;font-size:12px;font-weight:700}
+}
+@media(max-width:760px) and (orientation:portrait){
+  .player-drawer.vod-sources{
+    inset:auto 0 0;height:86vh;height:86dvh;max-height:100%;max-width:none;
+    border-radius:20px 20px 0 0;padding:14px 14px calc(10px + env(safe-area-inset-bottom))
+  }
+}
+@media(max-width:520px),(max-height:510px){
+  .vod-sources .source-row.active .drawer-stream-status span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .vod-sources .source-row{gap:8px;padding:10px 8px}
+  .vod-sources .vod-filter{font-size:13px;gap:6px;padding:9px 10px}
+  .vod-sources .vod-option{font-size:13px;padding:9px 8px}
+}
+@media(max-height:510px){
+  .player-drawer.vod-sources{inset:0 0 0 auto;max-width:520px;border-radius:0;padding-top:6px;padding-bottom:env(safe-area-inset-bottom)}
+  .player-drawer.vod-sources .source-tools{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(0,1fr);margin:6px 0;gap:6px}
+  .player-drawer.vod-sources .vod-filter[data-filter="addonId"]{grid-column:auto}
+  .player-drawer.vod-sources .vod-filter,.player-drawer.vod-sources .vod-back{min-height:38px;padding:6px 9px;gap:5px;font-size:12px}
+  .player-drawer.vod-sources .source-tools small{font-size:11px;margin:0}
+  .player-drawer.vod-sources .drawer-header{font-size:16px}
+}
+@media(min-width:1000px){
+  .smart-tv-mode .player-drawer.vod-sources{max-width:560px}
+  .smart-tv-mode .vod-sources .vod-option,.smart-tv-mode .vod-sources .vod-filter,
+  .smart-tv-mode .vod-sources .stream-server-name{font-size:17px}
+  .smart-tv-mode .vod-sources .stream-main small,.smart-tv-mode .vod-sources .vod-option small,
+  .smart-tv-mode .vod-sources .stream-badges-row span{font-size:14px}
+}
