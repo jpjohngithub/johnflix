@@ -1352,7 +1352,6 @@
         <aside class="tv-browser" aria-label="Guia de canais">
           <div class="tv-guide-head"><h2>Guia de canais</h2><button>Ver atual</button></div>
           <label><svg width="19"  height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Buscar canal" placeholder="Buscar canal ou número"></label>
-          <div class="tv-access"><button aria-pressed="true">Ao vivo</button><button aria-pressed="false">Redes</button></div>
           <div class="tv-filters">${['Todos','Favoritos','Recentes'].map(cat=>`<button>${cat}</button>`).join('')}</div>
           <div class="tv-sort"><select aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>${[...new Set(liveChannels.map(c=>c[1]))].sort().map(x=>`<option>${x}</option>`).join('')}</select><button class="tv-locate">Ver atual</button><span aria-live="polite"></span></div>
           <div class="tv-networks" hidden>
@@ -1496,14 +1495,11 @@
         retry.hidden = false;
       }
     }
-    function displayAccess(value) {
-      const mode = Number(value);
-      regional.hidden = mode !== 1;
-      guide.hidden = find('.tv-sort').hidden = find('.tv-filters').hidden = mode !== 0;
-      access.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === mode)));
-      query.placeholder = ['Buscar canal ou número', 'Buscar rede ou emissora'][mode];
-      find('.tv-locate').hidden = mode !== 0;
-      if (mode === 1) query.focus();
+    function displayAccess() {
+      regional.hidden = true;
+      guide.hidden = find('.tv-sort').hidden = find('.tv-filters').hidden = false;
+      query.placeholder = 'Buscar canal ou número';
+      find('.tv-locate').hidden = false;
     }
     access.forEach((btn,i)=>btn.onclick=()=>{
       query.value = '';
