@@ -822,6 +822,7 @@ exports.handler = async (event) => {
       const decodedId = decodeURIComponent(rawId);
       const encodedId = encodeURIComponent(decodedId);
       const isFast = q.fast === '1';
+      const compact = q.compact === '1';
       const activeAddons = ADDONS;
       const timeoutLimit = isFast ? 2000 : 5500;
 
@@ -958,7 +959,7 @@ exports.handler = async (event) => {
           type,
           hasPending: Boolean(isFast),
           totalStreams: allStreams.length,
-          servers: addonResults,
+          servers: compact ? addonResults.map(({streams, ...server}) => server) : addonResults,
           streams: allStreams
         })
       };

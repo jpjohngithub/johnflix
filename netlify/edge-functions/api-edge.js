@@ -1533,8 +1533,10 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const fullCacheKey = `streams:vod-f4f03c0:full:${type}:${decodedId}`;
-      const fastCacheKey = `streams:vod-f4f03c0:fast:${type}:${decodedId}`;
+      const compact = url.searchParams.get('compact') === '1';
+      const cacheFormat = compact ? 'compact' : 'full-payload';
+      const fullCacheKey = `streams:vod-f4f03c0:${cacheFormat}:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:vod-f4f03c0:${cacheFormat}:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
       const cachedFull = getEdgeCache(fullCacheKey);
@@ -1688,7 +1690,10 @@ export default async (request) => {
       }
 
       const rawAddonResponses = addonResultsState.map((e) => ({ ...e }));
-      const hasPending = Boolean(isFast) || addonResultsState.some((e) => !e.done);
+      if (compact && !isFast) {
+        for (const result of rawAddonResponses) if (!result.done) result.sourceStatus = 'timeout';
+      }
+      const hasPending = Boolean(isFast) || (!compact && addonResultsState.some((e) => !e.done));
 
       const sortStreamsUniversal = (a, b) => {
         const rank = (s) => {
@@ -1741,11 +1746,11 @@ export default async (request) => {
         type,
         hasPending,
         totalStreams: allStreams.length,
-        servers: addonResults,
+        servers: compact ? addonResults.map(({streams, ...server}) => server) : addonResults,
         streams: allStreams
       });
       if (allStreams.length > 0) {
-        const hasFailedAddon = addonResults.some((server) => server.status === 'offline');
+        const hasFailedAddon = addonResults.some((server) => ['offline','timeout'].includes(server.status));
         if (isFast) {
           setEdgeCache(fastCacheKey, bodyStr, 45);
         } else if (!hasPending) {

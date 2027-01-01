@@ -337,7 +337,14 @@
       if (current?.closest('.hidden')) previouslyFocused.delete(current);
       current = top;
       const target = previous?.isConnected && !previous.closest('.hidden,[inert]') ? previous : top?.querySelector('button');
-      target?.focus({ preventScroll: true });
+      const vod = usesVodServers(state.currentItem);
+      const inSources = vod && top === el.playerServerDrawer;
+      if (vod) el.switchServerBtn.setAttribute('aria-expanded', String(inSources));
+      if (inSources) {
+        const drawer = el.playerServerDrawer;
+        const first = drawer.querySelector('.vod-option[aria-pressed="true"], .vod-filter') || el.closeDrawerBtn;
+        first.focus({preventScroll:true});
+      } else target?.focus({ preventScroll: true });
     };
     const observer = new MutationObserver(sync);
     surfaces.forEach((node) => observer.observe(node, { attributes: true, attributeFilter: ['class'] }));
@@ -655,15 +662,28 @@
       e.stopPropagation();
       if (el.sourcesArrowHint) el.sourcesArrowHint.classList.add('hidden');
       el.playerServerDrawer.classList.toggle('hidden');
+      if (usesVodServers(state.currentItem)) vodView(true).menu = '';
       renderPlayerDrawer();
       showPlayerHud();
     });
     el.closeDrawerBtn.addEventListener('click', () => {
       el.playerServerDrawer.classList.add('hidden');
+      if (usesVodServers(state.currentItem)) {
+        showPlayerHud();
+        el.switchServerBtn.focus({preventScroll:true});
+      }
     });
+    for (const event of ['playing','pause','error']) {
+      el.cloudVideo.addEventListener(event, () => {
+        if (!usesVodServers(state.currentItem) || el.playerServerDrawer.classList.contains('hidden')) return;
+        const label = el.playerDrawerList.querySelector('.active .drawer-stream-status span');
+        if (label) label.textContent = event === 'playing' ? 'Reproduzindo' : 'Selecionada';
+      });
+    }
     if (el.playerLoaderSwitchBtn) {
       el.playerLoaderSwitchBtn.addEventListener('click', () => {
         el.playerServerDrawer.classList.remove('hidden');
+        if (usesVodServers(state.currentItem)) vodView(true).menu = '';
         renderPlayerDrawer();
         showPlayerHud();
       });
@@ -823,6 +843,7 @@
 
     window.addEventListener('keydown', (e) => {
       const isBack = e.key === 'Escape' || e.key === 'Back' || e.keyCode === 10009 || e.keyCode === 461;
+      if (handleVodKeys(e, isBack)) return;
       if (isBack) {
         if (!$('inlineTrailer').hidden) { stopModalTrailer(); return; }
         if (!el.playerServerDrawer.classList.contains('hidden') && !el.playerOverlay.classList.contains('hidden')) {
@@ -3276,6 +3297,7 @@
     const qs = [];
     if (type === 'tv' && channelName) qs.push(`name=${encodeURIComponent(channelName)}`);
     if (fast && !isVault) qs.push('fast=1');
+    if (!isVault && ['movie', 'series'].includes(type)) qs.push('compact=1');
     const querySuffix = qs.length ? `?${qs.join('&')}` : '';
 
     const url = isVault
@@ -3794,6 +3816,23 @@
         requestAnimationFrame(syncSynopsis);
         if (metaData.meta.cast?.length) showCast(metaData.meta.cast);
         if (item.type === 'movie' && metaData.meta.runtime) state.movieIdentity = metaData.meta;
+        // A shared link may receive its sources before the verified title and aliases.
+        if (usesVodServers(item) && state.currentItem === item && state.currentMeta.id === item.id) {
+          if (item.name === 'Vídeo Compartilhado' && state.currentMeta.name) {
+            item.name = state.currentMeta.name;
+            el.modalTitle.textContent = item.name;
+          }
+          if (state.vodSources?.length) {
+            const hadSources = state.currentStreams.length > 0;
+            state.currentStreams = selectTitleSources(state.vodSources, item);
+            el.streamCounter.textContent = state.currentStreams.length;
+            renderStreamsList();
+            renderPlayerDrawer();
+            if (!hadSources && state.currentStreams.length && !state.currentStream && !el.playerOverlay.classList.contains('hidden')) {
+              launchCloudPlayer(pickBestPlayableStream(state.currentStreams));
+            }
+          }
+        }
         const metaYtId = metaData.meta.ytId || (Array.isArray(metaData.meta.trailers) && metaData.meta.trailers[0] && metaData.meta.trailers[0].source) || null;
         state.trailerId = metaYtId || state.trailerId;
         $('modalTrailerBtn').classList.toggle('hidden', !state.trailerId);
@@ -3955,6 +3994,12 @@
   async function loadStreamsForTarget(type, targetId, autoPlayFirst = false) {
     currentLoadTargetId = targetId;
     const seq = state.loadSeq = (state.loadSeq || 0) + 1;
+    const vod = usesVodServers(state.currentItem);
+    state.vodSources = null;
+    el.playerOverlay.classList.toggle('vod-player', vod);
+    el.playerServerDrawer.classList.toggle('vod-sources', vod);
+    $('streamPanel').classList.toggle('vod-sources', vod);
+    if (vod) el.streamAddonTabs.hidden = true;
     state.currentStreams = [];
     state.currentStream = null;
     state.activeAddonFilter = 'all';
@@ -3968,6 +4013,10 @@
     el.streamsLoading.classList.remove('hidden');
     el.streamsList.innerHTML = '';
     el.streamCounter.textContent = '...';
+    if (vod) {
+      renderStreamsList();
+      renderPlayerDrawer();
+    }
 
     try {
       const item = state.currentItem;
@@ -3993,6 +4042,7 @@
       if (currentLoadTargetId !== targetId || seq !== state.loadSeq) return;
       el.streamsLoading.classList.add('hidden');
 
+      if (vod) state.vodSources = data.streams || [];
       if (item.type === 'movie' && data.movieIdentity?.id === item.id && data.movieIdentity.runtime) {
         state.movieIdentity = data.movieIdentity;
         item.runtime = data.movieIdentity.runtime;
@@ -4002,7 +4052,7 @@
       state.currentStreams = selectTitleSources(data.streams || [], item);
       el.streamCounter.textContent = state.currentStreams.length;
 
-      if (state.activeAddonFilter !== 'all') {
+      if (!vod && state.activeAddonFilter !== 'all') {
         const hasMatching = state.currentStreams.some((s) => s.addonId === state.activeAddonFilter);
         if (!hasMatching) state.activeAddonFilter = 'all';
       }
@@ -4036,11 +4086,15 @@
           })
           .then((fullData) => {
             if (currentLoadTargetId !== targetId || seq !== state.loadSeq || !fullData) return;
-            const merged = mergeStreamsPayload({ servers: data.servers || [], streams: state.currentStreams }, fullData);
+            const merged = mergeStreamsPayload({ servers: data.servers || [], streams: vod ? state.vodSources : state.currentStreams }, fullData);
+            if (vod) {
+              state.vodSources = merged.streams;
+              for (const srv of merged.servers) if (srv.status === 'loading') srv.status = 'timeout';
+            }
             state.currentStreams = selectTitleSources(merged.streams || [], item);
             el.streamCounter.textContent = state.currentStreams.length;
 
-            if (state.activeAddonFilter !== 'all') {
+            if (!vod && state.activeAddonFilter !== 'all') {
               const hasMatching = state.currentStreams.some((s) => s.addonId === state.activeAddonFilter);
               if (!hasMatching) state.activeAddonFilter = 'all';
             }
@@ -4084,7 +4138,7 @@
       state.currentStreams = [];
       state.activeAddonFilter = 'all';
       el.streamCounter.textContent = '0';
-      renderAddonFilterTabs([]);
+      renderAddonFilterTabs(vod ? state.servers.map(s => ({...s, status:'offline'})) : []);
       renderStreamsList();
       renderPlayerDrawer();
       if (state.pendingAutoPlay) {
@@ -4098,51 +4152,105 @@
     return ['movie', 'series'].includes(item?.type) && !item.isVaultItem && !String(item.id).startsWith('vault:');
   }
 
-  function renderVodTabs(servers) {
-    state.servers = servers;
-    const counts = new Map();
-    state.currentStreams.forEach((s) => counts.set(s.addonId, (counts.get(s.addonId) || 0) + 1));
-    const tabs = el.streamAddonTabs;
-    const scroll = tabs.scrollLeft;
-    tabs.replaceChildren();
-    for (const srv of [{ addonId: 'all', addonName: 'Todos' }, ...servers]) {
-      const b = document.createElement('button');
-      const count = srv.addonId === 'all' ? state.currentStreams.length : counts.get(srv.addonId) || 0;
-      b.className = `chip addon-tab${state.activeAddonFilter === srv.addonId ? ' active' : ''}`;
-      b.textContent = `${srv.addonName} (${srv.status === 'loading' && !count ? '…' : count})`;
-      b.onclick = () => {
-        state.activeAddonFilter = srv.addonId;
-        tabs.querySelector('.active')?.classList.remove('active');
-        b.classList.add('active');
-        b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: motion() });
-        renderStreamsList();
-      };
-      tabs.appendChild(b);
+  // Keep the player and the title page independent, but use the same catalogue.
+  const vodViews = new WeakMap();
+  function vodView(drawer) {
+    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
+    let view = vodViews.get(panel);
+    if (!view || view.seq !== state.loadSeq) {
+      view = { seq: state.loadSeq, addonId: '', quality: '', audio: '', menu: '', shown: 40 };
+      vodViews.set(panel, view);
     }
-    tabs.scrollLeft = scroll;
+    return view;
   }
 
-  // Both panels work with the complete array. Only attach rows as they are
-  // reached so that even a large set of sources never blocks video startup.
-  function renderVodSources(drawer) {
+  function vodButton(className, text, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = text;
+    button.onclick = action;
+    return button;
+  }
+
+  function setVodMenu(drawer, key) {
+    const view = vodView(drawer);
+    const from = view.menu;
+    view.menu = key;
+    renderVodSources(drawer, true);
+    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
+    const target = key
+      ? panel.querySelector('.vod-option[aria-pressed="true"]') || panel.querySelector('.vod-option')
+      : panel.querySelector('[data-filter="' + (from || 'addonId') + '"]');
+    if (target) {
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest'});
+    }
+  }
+
+  function handleVodKeys(e, back) {
+    if (!usesVodServers(state.currentItem) || !el.castModal.classList.contains('hidden')) return false;
+    const inPlayer = !el.playerOverlay.classList.contains('hidden');
+    const drawer = inPlayer && !el.playerServerDrawer.classList.contains('hidden');
+    const details = !inPlayer && $('streamPanel').open && $('streamPanel').contains(e.target);
+    const arrows = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+    if (!drawer && !details) {
+      if (!inPlayer || !arrows.includes(e.key)) return false;
+      const top = $('playerTopbar');
+      const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+      if (horizontal && (!top.contains(e.target) || el.playerOverlay.classList.contains('hud-idle'))) return false;
+      e.preventDefault();
+      showPlayerHud();
+      if (horizontal) {
+        const buttons = [...top.querySelectorAll('button')].filter(b => b.offsetWidth && !b.disabled);
+        const next = buttons[buttons.indexOf(e.target) + (e.key === 'ArrowLeft' ? -1 : 1)];
+        if (next) next.focus();
+      } else el.switchServerBtn.focus();
+      return true;
+    }
+    const view = vodView(drawer);
+    if (back) {
+      if (!view.menu && !drawer) return false;
+      e.preventDefault();
+      if (view.menu) setVodMenu(drawer, '');
+      else {
+        el.playerServerDrawer.classList.add('hidden');
+        showPlayerHud();
+        el.switchServerBtn.focus({preventScroll:true});
+      }
+      return true;
+    }
+    if (!arrows.includes(e.key) && !(drawer && e.key === 'Tab')) return false;
+    const panel = drawer ? el.playerServerDrawer : $('streamPanel');
+    const targets = [...panel.querySelectorAll('summary,button:not(:disabled)')].filter(b => b.offsetWidth);
+    const index = targets.indexOf(document.activeElement);
+    const step = (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.shiftKey) ? -1 : 1;
+    let next = index < 0 ? 0 : index + step;
+    if (!drawer && !targets[next]) return false;
+    e.preventDefault();
+    if (e.key === 'Tab') next = (next + targets.length) % targets.length;
+    const target = targets[next];
+    if (target) {
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest'});
+    }
+    return true;
+  }
+
+  // Menus use ordinary buttons inside the scroll area. Native popups may open
+  // behind a fullscreen video in embedded browsers or consume remote keys.
+  function renderVodSources(drawer, reset = false) {
     const list = drawer ? el.playerDrawerList : el.streamsList;
     const controls = $(drawer ? 'drawerTools' : 'streamTools');
     if (drawer ? el.playerServerDrawer.classList.contains('hidden') : !$('streamPanel').open) return;
-    const prev = Object.fromEntries([...controls.querySelectorAll('select')].map((b) => [b.name, b.value]));
+    const view = vodView(drawer);
+    const scroll = reset ? 0 : list.scrollTop;
+    const focused = reset ? null : document.activeElement;
+    const focusKey = focused && (list.contains(focused) || controls.contains(focused)) ? focused.vodKey : null;
     controls.replaceChildren();
     list.replaceChildren();
+    list.onscroll = null;
     const streams = state.currentStreams;
-    const filter = (key, label, entries) => {
-      const select = document.createElement('select');
-      select.name = key;
-      select.setAttribute('aria-label', label);
-      select.add(new Option(label, ''));
-      entries.forEach((name, value) => { if (value) select.add(new Option(name || value, value)); });
-      select.value = entries.has(prev[key]) ? prev[key] : '';
-      select.onchange = draw;
-      controls.appendChild(select);
-      return select;
-    };
     const providers = new Map((state.addons || []).map(a => [a.id, {addonName:a.name}]));
     for (const srv of state.servers || []) providers.set(srv.addonId, srv);
     const counts = new Map();
@@ -4150,90 +4258,193 @@
       if (!providers.has(source.addonId)) providers.set(source.addonId, source);
       counts.set(source.addonId, (counts.get(source.addonId) || 0) + 1);
     }
+    const amount = n => n + (n === 1 ? ' fonte' : ' fontes');
     function availability(id) {
       const srv = providers.get(id);
-      if (counts.has(id)) return String(counts.get(id));
-      if (['orangebyte','tvdb_search'].includes(id)) return 'Somente catálogo';
-      if (srv?.status === 'loading') return 'Consultando...';
+      if (counts.has(id)) return amount(counts.get(id));
+      if (['orangebyte','tvdb_search'].includes(id) || srv?.status === 'unsupported') return 'Só catálogo';
+      if (srv?.status === 'loading') return 'Consultando…';
       if (['offline','timeout'].includes(srv?.status)) return 'Sem resposta';
-      if (srv?.count) return 'Sem fontes compatíveis';
+      if (srv?.count || srv?.status === 'filtered') return 'Sem opções compatíveis';
       return 'Sem fontes para este título';
     }
-    const options = new Map([...providers].map(([id,srv]) =>
-      [id, (srv.addonName || id) + ' (' + availability(id) + ')']));
-    const server = drawer && filter('addonId', 'Todos os servidores (' + options.size + ')', options);
-    const quality = filter('quality', 'Qualidade', new Map(streams.map((s) => [s.quality, s.quality])));
-    const audio = filter('audio', 'Áudio', new Map(streams.map((s) => [s.audio, s.audio])));
-    if (server) server.onchange = () => {
-      quality.value = audio.value = '';
-      draw();
+    const headings = {addonId:'Servidores', quality:'Qualidade', audio:'Áudio'};
+    const providerName = id => providers.get(id)?.addonName || id;
+    const scoped = view.addonId ? streams.filter(s => s.addonId === view.addonId) : streams;
+    const qualities = new Set(scoped.map(s => s.quality).filter(Boolean));
+    if (!qualities.has(view.quality)) view.quality = '';
+    const byQuality = view.quality ? scoped.filter(s => s.quality === view.quality) : scoped;
+    const audios = new Set(byQuality.map(s => s.audio).filter(Boolean));
+    if (!audios.has(view.audio)) view.audio = '';
+    const results = byQuality.filter(s => !view.audio || s.audio === view.audio);
+    const active = state.currentStream;
+    const selected = drawer && active && results.find(s => s === active ||
+      (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
+    const heading = text => {
+      const h = document.createElement('h5');
+      h.className = 'vod-group';
+      h.textContent = text;
+      list.appendChild(h);
     };
-    const status = document.createElement('small');
-    status.setAttribute('aria-live', 'polite');
-    controls.appendChild(status);
-    function draw() {
-      const addon = drawer ? server.value : state.activeAddonFilter;
-      const results = streams.filter((s) =>
-        (!addon || addon === 'all' || s.addonId === addon) &&
-        (!quality.value || quality.value === s.quality) && (!audio.value || audio.value === s.audio));
-      const active = state.currentStream;
-      const selected = drawer && active && results.find((s) => s === active ||
-        (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
-      if (drawer) results.sort((a, b) => Number(b === selected) - Number(a === selected) || Number(isStreamPlayableNow(b)) - Number(isStreamPlayableNow(a)));
-      status.textContent = `${results.length} ${results.length === 1 ? 'fonte' : 'fontes'}`;
-      if (drawer && !addon) status.textContent += ' em ' + counts.size + ' de ' + options.size + ' servidores';
-      list.replaceChildren();
-      list.scrollTop = 0;
-      list.onscroll = null;
-      if (!results.length) {
-        if (providers.has(addon) && !counts.has(addon)) {
-          const message = document.createElement('p');
-          message.className = 'empty-sources';
-          message.textContent = providers.get(addon).addonName + ' - ' + availability(addon);
-          list.appendChild(message);
-          return;
+    function option(value, label, detail, key) {
+      const button = vodButton('vod-option', '', () => {
+        view[key] = value;
+        if (key === 'addonId') {
+          view.quality = view.audio = '';
+          if (!drawer) state.activeAddonFilter = value || 'all';
         }
-        list.innerHTML = '<p class="empty-sources">Nenhum resultado. Experimente outra combinação.</p>';
-        return;
-      }
-      let position = 0;
-      const more = document.createElement('button');
-      more.className = 'load-sources btn btn-glass btn-sm';
-      more.onclick = append;
-      function append() {
-        more.remove();
-        const batch = document.createDocumentFragment();
-        const end = Math.min(position + 40, results.length);
-        for (; position < end; position++) {
-          const s = results[position];
-          const current = s === selected;
-          const b = document.createElement('button');
-          b.className = `source-row ${drawer ? 'drawer-stream-row' : 'stream-item'}${current ? ' active' : ''}`;
-          const tags = [s.quality, s.audio, s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && `${s.seeds} seeds`, s.playType === 'torrent' && 'P2P'].filter(Boolean);
-          b.innerHTML = `<span class="stream-dot"></span><span class="stream-main">
-            <strong class="stream-server-name">${escapeHtml(s.serverLabel || s.addonName)}</strong>
-            ${s.releaseTitle && s.releaseTitle !== s.serverLabel ? `<small>${escapeHtml(s.releaseTitle)}</small>` : ''}
-            <span class="stream-badges-row">${tags.map((v) => `<span>${escapeHtml(v)}</span>`).join('')}</span>
-            </span><span class="drawer-stream-status">${current ? 'Reproduzindo' : icon('play')}</span>`;
-          b.firstElementChild.style.backgroundColor = s.addonColor || 'var(--accent)';
-          b.onclick = () => { if (!current) playStreamManually(s); else el.playerServerDrawer.classList.add('hidden'); };
-          batch.appendChild(b);
-        }
-        list.appendChild(batch);
-        if (position < results.length) {
-          more.textContent = `Mostrar mais (${results.length - position})`;
-          list.appendChild(more);
-        } else list.onscroll = null;
-      }
-      list.onscroll = () => { if (list.scrollHeight - list.clientHeight - list.scrollTop < 440) append(); };
-      append();
+        view.shown = 40;
+        setVodMenu(drawer, '');
+      });
+      button.vodKey = 'option-' + key + '-' + value;
+      if (key === 'addonId') button.dataset.provider = value || 'all';
+      button.setAttribute('aria-pressed', String(view[key] === value));
+      button.innerHTML = '<span>' + escapeHtml(label) + '</span><small>' + escapeHtml(detail) + '</small>'
+        + (view[key] === value ? icon('check') : '');
+      list.appendChild(button);
     }
-    draw();
+    controls.classList.toggle('vod-menu-open', !!view.menu);
+    if (view.menu) {
+      const key = view.menu;
+      const back = vodButton('vod-back', '', () => setVodMenu(drawer, ''));
+      back.innerHTML = icon('back') + headings[key] + (key === 'addonId' ? ' (' + providers.size + ')' : '');
+      back.setAttribute('aria-label','Voltar às fontes');
+      back.vodKey = 'back';
+      controls.appendChild(back);
+      if (key === 'addonId') {
+        option('', 'Todos os servidores', amount(streams.length), key);
+        for (const available of [true, false]) {
+          const ids = [...providers.keys()].filter(id => counts.has(id) === available);
+          if (!ids.length) continue;
+          heading((available ? 'Com fontes' : 'Outros servidores') + ' (' + ids.length + ')');
+          for (const id of ids) option(id, providerName(id), availability(id), key);
+        }
+      } else {
+        const pool = key === 'quality' ? scoped : byQuality;
+        option('', key === 'quality' ? 'Todas as qualidades' : 'Todos os áudios', amount(pool.length), key);
+        for (const value of key === 'quality' ? qualities : audios) {
+          option(value, value, amount(pool.filter(s => s[key] === value).length), key);
+        }
+      }
+    } else {
+      for (const key of Object.keys(headings)) {
+        const button = vodButton('vod-filter', '', () => setVodMenu(drawer, key));
+        const label = key === 'addonId' ? (view.addonId ? providerName(view.addonId) : 'Todos os servidores') : view[key] || headings[key];
+        button.vodKey = key;
+        button.dataset.filter = key;
+        button.setAttribute('aria-label', headings[key] + ', ' + label);
+        button.setAttribute('aria-controls', list.id);
+        button.classList.toggle('is-filtered', !!view[key]);
+        button.innerHTML = (key === 'addonId' ? icon('server') : '') + '<span>' + escapeHtml(label) + '</span>'
+          + (key === 'addonId' && !view.addonId ? '<b>' + providers.size + '</b>' : '') + icon('chev');
+        controls.appendChild(button);
+      }
+      const status = document.createElement('small');
+      status.setAttribute('aria-live', 'polite');
+      const matches = new Set(results.map(s => s.addonId)).size;
+      status.textContent = amount(results.length) + (view.addonId ? '' : ' em ' + matches + ' de ' + providers.size + ' servidores');
+      controls.appendChild(status);
+      if (!results.length) {
+        const message = document.createElement('p');
+        message.className = 'empty-sources';
+        const waiting = !el.streamsLoading.classList.contains('hidden');
+        message.textContent = view.addonId ? providerName(view.addonId) + ' · ' + availability(view.addonId)
+          : waiting ? 'Consultando servidores…' : 'Nenhuma fonte compatível encontrada.';
+        list.appendChild(message);
+        if (view.addonId || view.quality || view.audio) {
+          const clear = vodButton('btn btn-glass btn-sm', 'Ver todas as fontes', () => {
+            view.addonId = view.quality = view.audio = '';
+            if (!drawer) state.activeAddonFilter = 'all';
+            setVodMenu(drawer, '');
+          });
+          clear.vodKey = 'clear';
+          list.appendChild(clear);
+        } else if (!waiting) {
+          const retry = vodButton('btn btn-glass btn-sm', 'Buscar novamente', () => {
+            if (!currentLoadTargetId || view.seq !== state.loadSeq) return;
+            const type = state.currentItem.type;
+            for (const prefix of ['', 'fast:']) clientStreamsCache.delete(prefix + type + ':' + currentLoadTargetId);
+            loadStreamsForTarget(type, currentLoadTargetId, drawer);
+          });
+          retry.vodKey = 'retry';
+          list.appendChild(retry);
+        }
+      } else {
+        // Show each provider once before the long list of alternate releases.
+        const seen = new Set();
+        const first = [], rest = [];
+        if (selected) { first.push(selected); seen.add(selected.addonId); }
+        const ranked = results.filter(s => s !== selected).map(s => ({s, playable:isStreamPlayableNow(s)}));
+        ranked.sort((a,b) => Number(b.playable) - Number(a.playable));
+        for (const {s} of ranked) {
+          if (seen.has(s.addonId)) rest.push(s);
+          else { seen.add(s.addonId); first.push(s); }
+        }
+        const ordered = first.concat(rest);
+        let position = 0;
+        const more = vodButton('load-sources btn btn-glass btn-sm', '', () => append(40));
+        more.vodKey = 'more';
+        function append(n) {
+          const hadFocus = document.activeElement === more;
+          more.remove();
+          const batch = document.createDocumentFragment();
+          const end = Math.min(position + n, ordered.length);
+          const start = position;
+          for (; position < end; position++) {
+            if (first.length > 1 && position === first.length) {
+              const h = document.createElement('h5');
+              h.className = 'vod-group';
+              h.textContent = 'Mais opções';
+              batch.appendChild(h);
+            }
+            const s = ordered[position];
+            const current = s === selected;
+            const button = vodButton('source-row ' + (drawer ? 'drawer-stream-row' : 'stream-item') + (current ? ' active' : ''), '', () => {
+              if (drawer) el.playerServerDrawer.classList.add('hidden');
+              if (!current || el.cloudVideo.error || el.cloudVideo.readyState < 2) playStreamManually(s);
+            });
+            button.vodKey = s.addonId + ':' + getStreamKey(s);
+            button.dataset.provider = s.addonId;
+            const name = providerName(s.addonId);
+            const title = s.serverLabel || name;
+            const suffix = title.split(' • ').slice(1).join(' • ');
+            const release = s.releaseTitle && !/^(?:\d{3,4}p|4k)$/i.test(s.releaseTitle.trim()) ? s.releaseTitle : '';
+            const sub = [suffix || (title.startsWith(name) ? '' : title), release].filter((v,i,a) => v && v !== name && a.indexOf(v) === i).join(' · ');
+            const tags = [s.quality, s.audio, s.playType === 'torrent' ? 'P2P' : '', s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && (s.seeds + ' seeds')].filter(Boolean);
+            const playing = current && !el.cloudVideo.paused && el.cloudVideo.readyState >= 2;
+            button.innerHTML = '<span class="stream-dot"></span><span class="stream-main"><strong class="stream-server-name">' +
+              escapeHtml(name) + '</strong>' + (sub ? '<small>' + escapeHtml(sub) + '</small>' : '') +
+              '<span class="stream-badges-row">' + tags.map(t => '<span>' + escapeHtml(t) + '</span>').join('') +
+              '</span></span><span class="drawer-stream-status">' + (current ? icon('check') + '<span>' + (playing ? 'Reproduzindo' : 'Selecionada') + '</span>' : icon('play')) + '</span>';
+            if (current) button.setAttribute('aria-current','true');
+            if (sub) button.title = sub;
+            button.firstElementChild.style.backgroundColor = s.addonColor || 'var(--accent)';
+            batch.appendChild(button);
+          }
+          list.appendChild(batch);
+          view.shown = Math.max(40, position);
+          if (position < ordered.length) {
+            more.textContent = 'Mostrar mais (' + (ordered.length - position) + ')';
+            list.appendChild(more);
+          } else list.onscroll = null;
+          if (hadFocus) list.querySelectorAll('.source-row')[start]?.focus();
+        }
+        list.onscroll = () => { if (list.scrollHeight - list.clientHeight - list.scrollTop < 440) append(40); };
+        append(view.shown);
+      }
+    }
+    list.scrollTop = scroll;
+    if (focusKey) {
+      const replacement = [...controls.children, ...list.children].find(node => node.vodKey === focusKey);
+      (replacement || controls.querySelector('button'))?.focus({preventScroll:true});
+    }
   }
+
   function renderAddonFilterTabs(servers) {
     if (usesVodServers(state.currentItem)) {
-      el.streamAddonTabs.hidden = false;
-      return renderVodTabs(servers);
+      state.servers = servers;
+      el.streamAddonTabs.hidden = true;
+      return;
     }
     state.servers = servers.length ? servers : (state.addons || []).map(a => ({
       addonId:a.id, addonName:a.name, status:'offline'
@@ -5172,9 +5383,8 @@
   }
 
   function selectTitleSources(streams, item) {
-    if (usesVodServers(item)) return streams.filter(s => isStreamRelevant(s, item));
     const verified = streams.filter(s => !state.rejectedSources?.has(getStreamKey(s)) && isStreamRelevant(s, item));
-    if (!['movie','series'].includes(item?.type)) return verified;
+    if (usesVodServers(item) || !['movie','series'].includes(item?.type)) return verified;
     // Some original Mico-Leão entries contain quality only. Recover the exact file,
     // never a different torrent or an arbitrary first file from a multi-file release.
     const files = new Map();
@@ -5443,7 +5653,8 @@
     if (oldUnmute) oldUnmute.remove();
     stopModalTrailer();
     el.playerOverlay.classList.remove('hidden', 'hud-idle');
-    el.playerServerDrawer.classList.add('hidden');
+    // An automatic start or retry must not dismiss an open source picker.
+    if (!usesVodServers(state.currentItem)) el.playerServerDrawer.classList.add('hidden');
     document.body.style.overflow = 'hidden';
     document.body.classList.add('player-open');
     showPlayerHud();
@@ -6173,8 +6384,21 @@
       const item = state.currentItem;
       const seq = ++state.loadSeq;
       currentLoadTargetId = nextEp.id;
+      if (usesVodServers(item)) {
+        state.vodSources = null;
+        state.currentStreams = [];
+        state.currentStream = null;
+        state.servers = (state.addons || []).map(a => ({addonId:a.id, addonName:a.name, status:'loading'}));
+        el.streamsLoading.classList.remove('hidden');
+        renderPlayerDrawer();
+        renderStreamsList();
+      }
       const data = await prefetchStreams('series', nextEp.id);
       if (state.currentItem !== item || state.loadSeq !== seq) return;
+      if (usesVodServers(item)) {
+        state.vodSources = data.streams || [];
+        el.streamsLoading.classList.add('hidden');
+      }
       state.currentStreams = selectTitleSources(data.streams || [], item);
       delete $('drawerTools').dataset.provider;
       state.activeAddonFilter = 'all';
@@ -6189,6 +6413,13 @@
         el.playerLoaderSub.textContent = 'Não foi possível encontrar servidores para este episódio.';
       }
     } catch (err) {
+      if (currentLoadTargetId !== nextEp.id) return;
+      if (usesVodServers(state.currentItem)) {
+        el.streamsLoading.classList.add('hidden');
+        state.servers = state.servers.map(s => ({...s, status:'offline'}));
+        renderStreamsList();
+        renderPlayerDrawer();
+      }
       el.playerLoaderTitle.textContent = 'Erro ao carregar';
       el.playerLoaderSub.textContent = 'Falha ao buscar fontes do próximo episódio.';
     }
