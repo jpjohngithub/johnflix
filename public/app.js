@@ -1202,7 +1202,7 @@
 
 
   const liveChannels = [
-    ["SBT Interior", "Abertos", "https://cdn.jmvstream.com/w/LVW-10801/LVW10801_Xvg4R0u57n/playlist.m3u8", "sbtnacional", "https://cdn.live.br1.jmvstream.com/w/LVW-10801/LVW10801_Xvg4R0u57n/chunklist.m3u8"],
+    ["Trace Brazuca", "Cultura e lazer", "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01131-tracetv-tracebrazuca-samsungbr/playlist.m3u8", ""],
     ["Record SP", "Abertos", "https://cdn-6.nxplay.com.br/RECORD_SP/index.m3u8", "recordtvsaopaulo"],
     ["TV Cultura", "Cultura e lazer", "https://player-tvcultura.stream.uol.com.br/live/tvcultura.m3u8", "tvcultura"],
     ["RedeTV! Paraná", "Abertos", "https://tv01.zas.media:1936/redetvparana/redetvparana/playlist.m3u8", ""],
@@ -1304,6 +1304,33 @@
     ["Red Bull TV BR", "Esportes", "https://d03ae6b5c6724c24867e97a3dc04934a.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-1026-WORBBRPTFAST-WHALETVPLUS/1026/hls/master/playlist.m3u8", ""]
   ];
 
+  const subscriptionChannels = [
+    ['Discovery Channel','discovery','Documentários'],
+    ['Discovery Kids','discovery-kids','Infantil'],
+    ['Gloobinho','gloobinho','Infantil','globinho tv globinho'],
+    ['Gloob','gloob','Infantil','globinho'],
+    ['Cartoon Network','cartoon-network','Infantil'],
+    ['Cartoonito','cartoonito','Infantil'],
+    ['Discovery Turbo','discovery-turbo','Documentários'],
+    ['Discovery Science','discovery-science','Documentários'],
+    ['Discovery Home & Health','discovery-h%26h','Estilo de vida'],
+    ['Animal Planet','animal-planet','Documentários'],
+    ['History','history','Documentários'],
+    ['TLC','tlc','Estilo de vida'],
+    ['HBO','hbo','Filmes e séries'],
+    ['Cinemax','cinemax','Filmes e séries'],
+    ['TNT','tnt','Filmes e séries'],
+    ['Megapix','megapix','Filmes e séries'],
+    ['AXN','axn','Filmes e séries'],
+    ['SporTV','sportv','Esportes'],
+    ['ESPN','espn','Esportes'],
+    ['Combate','combate','Esportes'],
+    ['GloboNews','globonews','Notícias'],
+    ['Multishow','multishow','Variedades'],
+    ['GNT','gnt','Variedades'],
+    ['Canal Brasil','canal-brasil','Filmes e séries']
+  ];
+
   let stopLive;
   function renderLive(container) {
     const key = 'jf.tv.favorites';
@@ -1339,13 +1366,20 @@
             </div>
             <button class="tv-star">${star}</button>
           </div>
+          <a class="tv-sbt" href="https://www.sbt.com.br/ao-vivo" target="_blank" rel="noopener noreferrer"><img src="/channels/sbtnacional.webp" alt="">SBT ao vivo · site oficial ↗</a>
           <div class="tv-shortcuts"><h2>Acesso rápido</h2><div>${presets.map(i=>`<button data-channel="${i}">${mark(i)}<span>${escapeHtml(liveChannels[i][0])}</span></button>`).join('')}</div></div>
         </div>
         <aside class="tv-browser" aria-label="Guia de canais">
           <div class="tv-guide-head"><h2>Guia de canais</h2><button>Ver atual</button></div>
           <label><svg width="19"  height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Buscar canal" placeholder="Buscar canal ou número"></label>
+          <div class="tv-access"><button aria-pressed="true">Ao vivo</button><button aria-pressed="false">Por assinatura</button></div>
           <div class="tv-filters">${['Todos','Favoritos','Recentes'].map(cat=>`<button>${cat}</button>`).join('')}</div>
           <div class="tv-sort"><select aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>${[...new Set(liveChannels.map(c=>c[1]))].sort().map(x=>`<option>${x}</option>`).join('')}</select><button class="tv-locate">Ver atual</button><span aria-live="polite"></span></div>
+          <div class="tv-sub" hidden>
+            <p>Abra o canal na Claro tv+ e entre com sua conta. O acesso depende do seu pacote.</p>
+            <div>${subscriptionChannels.map(([name,slug,genre])=>`<a href="https://www.clarotvmais.com.br/canal/${slug}" target="_blank" rel="noopener noreferrer"><span>${name}<small>${genre} · Claro tv+</small></span><b aria-hidden="true">↗</b></a>`).join('')}</div>
+            <p hidden>Nenhum canal encontrado.</p>
+          </div>
           <div class="live-guide">${liveChannels.map(([name,genre],i)=>`<div class="tv-row">
             <button data-channel="${i}"><b>${String(i+1).padStart(2,'0')}</b>${mark(i)}<span>${escapeHtml(name)}<small>${genre}</small></span></button>
             <button class="tv-star">${star}</button>
@@ -1378,6 +1412,25 @@
     const genreSelect = find('.tv-sort select');
     const failure = find('.tv-failure');
     const guide = find('.live-guide');
+    const access = [...container.querySelectorAll('.tv-access button')];
+    const sub = find('.tv-sub');
+    const links = [...sub.querySelectorAll('a')];
+    let paid = false;
+    function displayAccess(value) {
+      paid = value;
+      sub.hidden = !paid;
+      guide.hidden = find('.tv-sort').hidden = find('.tv-filters').hidden = paid;
+      access.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(Boolean(i) === paid)));
+      query.placeholder = paid ? 'Buscar canal ou categoria' : 'Buscar canal ou número';
+    }
+    access.forEach((btn,i)=>btn.onclick=()=>{
+      query.value = '';
+      displayAccess(Boolean(i));
+      filterGuide();
+      sub.scrollTop = guide.scrollTop = 0;
+    });
+    links.forEach(link=>link.onclick=()=>screen.querySelector('video')?.pause());
+    find('.tv-sbt').onclick=()=>screen.querySelector('video')?.pause();
     const steps = container.querySelectorAll('.tv-step button');
     let visible = [];
     function reveal(i) {
@@ -1385,6 +1438,7 @@
       guide.scrollTop = row.getBoundingClientRect().top - guide.getBoundingClientRect().top + guide.scrollTop - (guide.clientHeight - row.clientHeight)/2;
     }
     function resetGuide() {
+      displayAccess(false);
       category = 'Todos';
       genreSelect.value = query.value = '';
       filterGuide();
@@ -1401,6 +1455,11 @@
     });
     function filterGuide() {
       const term = normalize(query.value.trim());
+      links.forEach((link,i) => {
+        link.hidden = !normalize(subscriptionChannels[i].join(' ')).includes(term);
+      });
+      sub.lastElementChild.hidden = links.some(link => !link.hidden);
+      if (paid) return;
       let count = 0;
       rows.forEach((row,i) => {
         const [name,genre] = liveChannels[i];
@@ -1426,15 +1485,21 @@
       find('.live-guide').scrollTop = 0;
       filterGuide();
     });
-    query.oninput = () => { filterGuide(); guide.scrollTop = 0; };
+    query.oninput = () => {
+      const text = normalize(query.value.trim());
+      if (text && !paid && !liveChannels.some(c => normalize(c[0]).includes(text)) &&
+          subscriptionChannels.some(c => normalize(c[0]+' '+(c[3] || '')).includes(text))) displayAccess(true);
+      filterGuide();
+      guide.scrollTop = sub.scrollTop = 0;
+    };
     buttons.forEach(btn=>btn.onclick = () => tune(Number(btn.dataset.channel)));
-    async function tune(index, automatic = false, alternate = false, attempt = 0) {
+    async function tune(index, automatic = false, attempt = 0) {
       stopLive?.();
+      displayAccess(false);
       current = index;
       failure.hidden = true;
       filterGuide();
-      const [name,,primary,,backup] = liveChannels[index];
-      const url = alternate ? backup : primary;
+      const [name,,url] = liveChannels[index];
       buttons.forEach(btn=>btn.setAttribute('aria-pressed',String(Number(btn.dataset.channel)===index)));
       find('.tv-identity').innerHTML = mark(index);
       find('.live-info strong').textContent = name;
@@ -1461,10 +1526,9 @@
         if (stopped) return;
         const muted = video.muted;
         stopLive();
-        if (backup && !alternate) return tune(index, muted, true, attempt);
-        if (!attempt && !backup) {
+        if (!attempt) {
           status.textContent = 'Reconectando…';
-          reconnect = setTimeout(() => tune(index, muted, false, 1), 1200);
+          reconnect = setTimeout(() => tune(index, muted, 1), 1200);
           stopLive = () => { clearTimeout(reconnect); stopLive = null; };
           return;
         }
