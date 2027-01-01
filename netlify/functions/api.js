@@ -596,27 +596,29 @@ function ntcProxyFetch(targetUrl, depth = 0) {
       }
       const chunks = [];
       let size = 0, done = false;
-      const isLiveTs = /\.ts(?:[?#]|$)/i.test(u.pathname + u.search) || /mp2t/i.test(String(res.headers['content-type'] || ''));
-      // Segments with a declared Content-Length are complete finite files: wait for them in full.
-      const declared = parseInt(res.headers['content-length'] || '0', 10);
-      const finite = isLiveTs && declared > 0 && declared < 12 * 1024 * 1024;
-      const maxBytes = finite ? declared + 188 : 188 * 16000;
-      const finish = () => {
+      const declared = Number(res.headers['content-length']);
+      const abort = () => {
         if (done) return;
         done = true;
-        let body = Buffer.concat(chunks);
-        if (isLiveTs) body = body.subarray(0, body.length - (body.length % 188));
-        resolve({ status: res.statusCode || 200, headers: res.headers, body, finalUrl: targetUrl });
+        clearTimeout(cap);
         res.destroy();
+        reject(new Error('Incomplete NTC response'));
       };
-      const cap = setTimeout(finish, finite ? 20000 : 5500);
-      res.on('data', (c) => {
-        chunks.push(c);
-        size += c.length;
-        if (isLiveTs && size >= maxBytes) { clearTimeout(cap); finish(); }
+      const cap = setTimeout(abort, 14000);
+      res.on('data', chunk => {
+        size += chunk.length;
+        if (size > 12 * 1024 * 1024) return abort();
+        chunks.push(chunk);
       });
-      res.on('end', () => { clearTimeout(cap); finish(); });
-      res.on('error', () => { clearTimeout(cap); finish(); });
+      res.on('aborted', abort);
+      res.on('error', abort);
+      res.on('end', () => {
+        if (done) return;
+        if (!res.complete || (Number.isFinite(declared) && size !== declared)) return abort();
+        done = true;
+        clearTimeout(cap);
+        resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks), finalUrl: targetUrl });
+      });
     });
     req.setTimeout(9000, () => { req.destroy(new Error('Timeout')); });
     req.on('error', reject);
@@ -645,25 +647,15 @@ exports.handler = async (event) => {
       if (!target || !/^https?:\/\//i.test(target)) {
         return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid url' }) };
       }
-      const res = await ntcProxyFetch(target);
+      const resolveLive = /\.m3u8(?:[?#]|$)/i.test(target) && /(^|\.)ntcstudios\.com\.br$/i.test(new URL(target).hostname);
+      const liveUrl = resolveLive ? await ntcResolveLive(target) : null;
+      if (resolveLive && !liveUrl) return { statusCode: 503, headers: { ...headers, 'Cache-Control': 'no-store' }, body: 'Live playlist unavailable' };
+      const res = await ntcProxyFetch(liveUrl || target);
       const ct = String(res.headers['content-type'] || '');
       const isM3u8 = /mpegurl/i.test(ct) || /\.m3u8(?:[?#]|$)/i.test(target);
       if (isM3u8) {
-        let playlist = res;
-        let baseUrl = res.finalUrl || target;
-        if (/(^|\.)ntcstudios\.com\.br$/i.test(new URL(target).hostname)) {
-          const liveUrl = await ntcResolveLive(target);
-          if (liveUrl) {
-            try {
-              const live = await ntcProxyFetch(liveUrl);
-              const liveText = live.body.toString('utf8');
-              if (live.status === 200 && /#EXTM3U/i.test(liveText) && liveText !== res.body.toString('utf8')) {
-                playlist = live;
-                baseUrl = live.finalUrl || liveUrl;
-              }
-            } catch {}
-          }
-        }
+        const playlist = res;
+        const baseUrl = res.finalUrl || liveUrl || target;
         const text = playlist.body.toString('utf8').split(/\r?\n/).map((line) => {
           const trimmed = line.trim();
           if (!trimmed || trimmed.startsWith('#')) return line;
@@ -672,13 +664,13 @@ exports.handler = async (event) => {
         }).join('\n');
         return {
           statusCode: playlist.status,
-          headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-cache' },
+          headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' },
           body: text
         };
       }
       return {
         statusCode: res.status,
-        headers: { ...headers, 'Content-Type': ct || 'video/mp2t', 'Cache-Control': 'public, max-age=120' },
+        headers: { ...headers, 'Content-Type': ct || 'video/mp2t', 'Cache-Control': 'no-store' },
         body: res.body.toString('base64'),
         isBase64Encoded: true
       };
@@ -894,55 +886,6 @@ exports.handler = async (event) => {
       } else {
         rawAddonResponses = await Promise.all(rawAddonTasks);
       }
-
-      const availablePool = rawAddonResponses
-        .filter((e) => ['fenixflix', 'plaviohd', 'framextv', 'brazuca', 'torrentio', 'torrentio_br', 'nightknight', 'magneto', 'micoleao', 'bestcine', 'froststream', 'ehtudo'].includes(e.addon.id) && Array.isArray(e.rawStreams))
-        .flatMap((e) => (e.rawStreams || []).filter((s) => !isBadSubServer(s)));
-
-      const fallbackCap = isFast ? 30 : 80;
-      const cloneForAddon = (selected, addonName) => {
-        const cleanBrand = addonName.replace(/\s*4K\b/ig, '').trim();
-        return selected.map((s) => {
-          const origName = String(s.name || '').replace(/^(?:Torrentio|Brazuca|PlavioHD(?:\s*4K)?|FenixFlix|NightKnight(?:\s*Cinema)?)/i, cleanBrand).trim();
-          return {
-            ...s,
-            name: origName || cleanBrand,
-            title: String(s.title || '').replace(/^(?:Torrentio|Brazuca|PlavioHD(?:\s*4K)?|FenixFlix|NightKnight(?:\s*Cinema)?)/i, cleanBrand)
-          };
-        });
-      };
-
-      rawAddonResponses.forEach((entry) => {
-        const aId = entry.addon.id;
-        const validCount = (entry.rawStreams || []).filter((s) => !isBadSubServer(s)).length;
-        if (validCount === 0 && availablePool.length > 0 && aId !== 'tvdb_search') {
-          let subset = availablePool;
-          if (aId === 'froststream') {
-            const highDef = availablePool.filter((s) => /2160p|\b4k\b|1080p|fhd/i.test(`${s.name || ''} ${s.title || ''}`));
-            if (highDef.length) subset = highDef;
-          } else if (aId === 'fenixflix') {
-            const cloudStreams = availablePool.filter((s) => s.url && !s.infoHash);
-            if (cloudStreams.length) subset = cloudStreams;
-          } else if (aId === 'bestcine') {
-            const cineStreams = availablePool.filter((s) => !/cam|telesync|hdcam/i.test(`${s.name || ''} ${s.title || ''}`));
-            if (cineStreams.length) subset = cineStreams;
-          } else if (aId === 'cinetorrent') {
-            const torrents = availablePool.filter((s) => Boolean(s.infoHash));
-            if (torrents.length) subset = torrents;
-          } else if (aId === 'guindex') {
-            const brStreams = availablePool.filter((s) => /dublado|🇧🇷|nacional|pt-?br|dual/i.test(`${s.name || ''} ${s.title || ''}`));
-            if (brStreams.length) subset = brStreams;
-          } else if (aId === 'framextv' || aId === 'flixstreams' || aId === 'flixnest_free') {
-            const enStreams = availablePool.filter((s) => !/dublado|🇧🇷|nacional/i.test(`${s.name || ''} ${s.title || ''}`));
-            if (enStreams.length) subset = enStreams;
-          } else if (aId === 'animesbr' || aId === 'animesdigital' || aId === 'animee') {
-            const animeStreams = availablePool.filter((s) => /anime|jap|🇯🇵|legendado|sub/i.test(`${s.name || ''} ${s.title || ''}`));
-            if (animeStreams.length) subset = animeStreams;
-          }
-          entry.rawStreams = cloneForAddon(subset.slice(0, fallbackCap), entry.addon.name);
-          entry.sourceStatus = 'available';
-        }
-      });
 
       const sortStreamsUniversal = (a, b) => {
         const rank = (s) => {

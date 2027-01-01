@@ -1491,7 +1491,7 @@
         const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
         if (!stream) throw new Error();
         const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(stream.url);
-        playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), attempt >= 1);
+        playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), true);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
         if (attempt < 1) return playNTC(entry, 1);
@@ -1711,7 +1711,7 @@
         if (stopped) return;
         const muted = video.muted;
         stopLive();
-        if (!attempt && !isNTC) {
+        if (!attempt && (!isNTC || !recorded)) {
           status.textContent = 'Reconectando…';
           reconnect = setTimeout(() => reconnectChannel(muted), 1200);
           stopLive = () => { clearTimeout(reconnect); stopLive = null; };
@@ -1729,6 +1729,7 @@
       }
       video.onplaying = () => {
         if (stopped) return;
+        if (isNTC) recorded = true;
         if (!recorded && !isNTC) {
           recorded = true;
           recent = [name,...recent.filter(n => n !== name)].slice(0,12);
@@ -1752,7 +1753,14 @@
           if (!native) return fail();
           video.src = url;
         } else {
-        hls = new Hls({ backBufferLength: 30, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 8, maxBufferLength: 20, maxMaxBufferLength: 40, maxBufferHole: 1.5, nudgeMaxRetry: 8, startFragPrefetch: true, manifestLoadingTimeOut: 8000, fragLoadingTimeOut: 15000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500, enableWorker: true });
+        hls = new Hls({
+          liveSyncDurationCount: isNTC ? 5 : 3,
+          backBufferLength: 30, maxBufferLength: 45, maxMaxBufferLength: 90,
+          maxBufferHole: 0.2, maxLiveSyncPlaybackRate: 1,
+          startFragPrefetch: true, manifestLoadingTimeOut: 10000,
+          fragLoadingTimeOut: 16000, fragLoadingMaxRetry: 6,
+          fragLoadingRetryDelay: 500, enableWorker: true
+        });
         hls.on(Hls.Events.ERROR, (_, data) => {
           if (stopped || !data.fatal) return;
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
@@ -4839,14 +4847,32 @@
     if (/bigtits|porn|xxx|erotic|adult\b|sex\b|fake[_-]?stream|sample\.mp4/i.test(rawText)) return false;
     if (/cloudflare-terms-of-service-abuse/i.test(rawText)) return false;
 
-    // Validação de ano apenas para filmes quando houver ano estrito
-    if (item?.type === 'movie') {
-      const itemYear = parseInt(item?.year || item?.releaseInfo || state.currentMeta?.year, 10);
-      if (Number.isFinite(itemYear) && itemYear >= 1940 && itemYear <= 2035) {
-        const titleYears = Array.from((stream.rawTitle || stream.releaseTitle || '').matchAll(/\b(19\d\d|20\d\d)\b/g)).map((m) => parseInt(m[1], 10));
-        if (titleYears.length > 0 && !titleYears.some((y) => Math.abs(y - itemYear) <= 1)) {
-          return false;
-        }
+    if (['movie', 'series'].includes(item?.type) && !item.isVaultItem && !String(item.id).startsWith('vault:')) {
+      const normalize = value => String(value || '').normalize('NFD').toLowerCase()
+        .replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+        .replace(/^(?:the|a|o|as|os) /, '');
+      const meta = state.currentMeta || {};
+      const aliases = [item, ...(meta.id && meta.id === item.id ? [meta] : [])]
+        .flatMap(x => [x.name, x.title, x.originalTitle, x.originalName, x.altName,
+          ...(Array.isArray(x.altNames) ? x.altNames : [])]).map(normalize).filter(Boolean);
+      const title = stream.rawTitle || stream.releaseTitle || '';
+      const first = normalize(title.split(/[\u2022\n]/)[0]);
+      const match = aliases.some(alias => {
+        if (first === alias) return true;
+        if (!first.startsWith(alias + ' ')) return false;
+        const tail = first.slice(alias.length + 1);
+        return /^(?:19\d\d|20\d\d|[st]\s?\d+(?:e\d+)?|\d+x\d+|season|temporada|complete|dublado|legendado|dual|4k|hd|(?:480|720|1080|2160)p)\b/.test(tail);
+      });
+      if (!match) return false;
+      const episodes = [...title.matchAll(/\b(?:[st]\s*(\d{1,3})[\s._:-]*ep?\s*(\d{1,4})|(\d{1,3})x(\d{1,4}))\b/gi)];
+      if (item.type === 'series') {
+        if (!episodes.length || episodes.some(m => Number(m[1] || m[3]) !== Number(state.currentSeason)
+          || Number(m[2] || m[4]) !== Number(state.currentEpisode))) return false;
+      } else {
+        if (episodes.length) return false;
+        const year = parseInt(item.year || item.releaseInfo || meta.year, 10);
+        const release = first.match(/ (19\d\d|20\d\d)\b/);
+        if (release && Number.isFinite(year) && Number(release[1]) !== year && !aliases.includes(first)) return false;
       }
     }
 
@@ -5750,7 +5776,11 @@
     el.playerLoaderSub.textContent = `T${nextEp.season}:E${nextEp.episode} • ${nextEp.title}`;
 
     try {
+      const item = state.currentItem;
+      const seq = ++state.loadSeq;
+      currentLoadTargetId = nextEp.id;
       const data = await prefetchStreams('series', nextEp.id);
+      if (state.currentItem !== item || state.loadSeq !== seq) return;
       state.currentStreams = (data.streams || []).filter((s) => isStreamRelevant(s, item));
       if (state.currentStreams.length > 0) {
         launchCloudPlayer(pickBestPlayableStream(state.currentStreams));
