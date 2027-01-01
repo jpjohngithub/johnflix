@@ -237,7 +237,7 @@
     return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
   }
 
-  const defaults = { siteName: 'JohnFlix', accentColor: '#6700e6', navStyle: 'text', name: '', avatar: 0 };
+  const defaults = { siteName: 'JohnFlix', accentColor: '#6700e6', navStyle: 'both', name: '', avatar: 0 };
   function loadCustomConfig() {
     try {
       const value = JSON.parse(localStorage.getItem('johnflix_custom') || '{}');
