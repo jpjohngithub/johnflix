@@ -557,11 +557,32 @@ function ntcProxyFetch(targetUrl, depth = 0) {
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
-        return resolve(ntcProxyFetch(new URL(res.headers.location, targetUrl).toString(), depth + 1));
+        const next = new URL(res.headers.location, targetUrl);
+        if (next.protocol === 'https:' && !/(^|\.)ntcstudios\.com\.br$/i.test(next.hostname)) {
+          next.protocol = 'http:';
+          if (next.port === '443') next.port = '';
+        }
+        return resolve(ntcProxyFetch(next.toString(), depth + 1));
       }
       const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve({ status: res.statusCode || 200, headers: res.headers, body: Buffer.concat(chunks), finalUrl: targetUrl }));
+      let size = 0, done = false;
+      const isLiveTs = /\.ts(?:[?#]|$)/i.test(u.pathname + u.search) || /mp2t/i.test(String(res.headers['content-type'] || ''));
+      const finish = () => {
+        if (done) return;
+        done = true;
+        let body = Buffer.concat(chunks);
+        if (isLiveTs) body = body.subarray(0, body.length - (body.length % 188));
+        resolve({ status: res.statusCode || 200, headers: res.headers, body, finalUrl: targetUrl });
+        res.destroy();
+      };
+      const cap = setTimeout(finish, 4500);
+      res.on('data', (c) => {
+        chunks.push(c);
+        size += c.length;
+        if (isLiveTs && size >= 188 * 9000) { clearTimeout(cap); finish(); }
+      });
+      res.on('end', () => { clearTimeout(cap); finish(); });
+      res.on('error', () => { clearTimeout(cap); finish(); });
     });
     req.setTimeout(9000, () => { req.destroy(new Error('Timeout')); });
     req.on('error', reject);
