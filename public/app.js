@@ -348,8 +348,7 @@
     updateBadges();
     bindEvents();
     modalNavigation();
-    state.heroItems = selection.hero;
-    setupHeroCarousel();
+    observeHero();
     loadHomeCatalog();
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -907,10 +906,112 @@
   }
 
   function getCleanHeroBackdrop(item) { return artwork(item); }
+  function varied(items, count, excluded = []) {
+    const pool = [...new Map(items.filter(i => i.id && i.name && ['movie','series'].includes(i.type))
+      .map(i => [i.id, i])).values()].filter(i => !excluded.includes(i.id));
+    for (let n = pool.length - 1; n > 0; n--) {
+      const k = Math.floor(Math.random() * (n + 1));
+      [pool[n], pool[k]] = [pool[k], pool[n]];
+    }
+    const picks = [], genres = new Set();
+    let type = Math.random() < .5 ? 'movie' : 'series';
+    while (pool.length && picks.length < count) {
+      let index = pool.findIndex(i => i.type === type && !genres.has(i.genres?.[0]));
+      if (index < 0) index = pool.findIndex(i => i.type === type);
+      const [item] = pool.splice(Math.max(index, 0), 1);
+      picks.push(item);
+      genres.add(item.genres?.[0]);
+      type = type === 'movie' ? 'series' : 'movie';
+    }
+    return picks;
+  }
+
+  function chooseFeatures(items) {
+    let recent = [];
+    try { recent = JSON.parse(localStorage.getItem('jf_recent_features')) || []; } catch {}
+    const eligible = items.filter(i => i.background && i.description && /^[\w-]{11}$/.test(i.ytId));
+    const picks = varied(eligible, 5, Array.isArray(recent) ? recent.slice(0, Math.max(1, eligible.length - 5)) : []);
+    const result = picks.concat(varied(eligible, 5 - picks.length, picks.map(i => i.id)));
+    try { localStorage.setItem('jf_recent_features', JSON.stringify(result.map(i => i.id))); } catch {}
+    return result;
+  }
+
+  const compactHero = matchMedia('(max-width: 760px), (max-width: 1024px) and (pointer: coarse)');
+  let preview = null, previewTimer, inView = false;
+  function stopPreview() {
+    clearTimeout(previewTimer);
+    preview?.remove();
+    preview = null;
+  }
+  function syncPreview() {
+    const item = state.heroItems[state.heroIndex];
+    if (!inView || document.hidden || compactHero.matches || state.isVaultMode ||
+        document.body.classList.contains('dialog-open') || el.heroBanner.classList.contains('hidden') ||
+        !/^[\w-]{11}$/.test(item?.ytId)) return stopPreview();
+    if (preview?.dataset.video === item.ytId) return;
+    stopPreview();
+    previewTimer = setTimeout(() => {
+      const frame = document.createElement('iframe');
+      frame.className = 'hero-preview';
+      frame.title = 'Trailer de ' + item.name;
+      frame.tabIndex = -1;
+      frame.dataset.video = item.ytId;
+      frame.allow = 'autoplay; encrypted-media';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      const params = new URLSearchParams({autoplay:1, mute:1, controls:0, playsinline:1, rel:0,
+        disablekb:1, enablejsapi:1, origin:location.origin, hl:'pt-BR'});
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + item.ytId + '?' + params;
+      preview = frame;
+      frame.onload = () => {
+        if (preview !== frame) return;
+        const send = msg => frame.contentWindow.postMessage(JSON.stringify(msg), 'https://www.youtube-nocookie.com');
+        send({event:'listening', id:1});
+        for (const event of ['onStateChange','onError']) send({event:'command',func:'addEventListener',args:[event]});
+      };
+      el.heroBackdrop.appendChild(frame);
+    }, 450);
+  }
+  window.addEventListener('message', e => {
+    if (!preview || e.source !== preview.contentWindow || e.origin !== 'https://www.youtube-nocookie.com') return;
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    const status = msg?.event === 'onStateChange' ? msg.info : msg?.info?.playerState;
+    if (status === 1) preview.classList.add('playing');
+    if (status === 2) preview.classList.remove('playing');
+    if (status === 0 || msg?.event === 'onError') stopPreview();
+  });
+  function observeHero() {
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        inView = entry.intersectionRatio >= .15;
+        syncPreview();
+      }, {threshold:.15}).observe(el.heroBanner);
+    } else inView = true;
+    const observer = new MutationObserver(syncPreview);
+    for (const node of [document.body, el.heroBanner]) observer.observe(node, {attributes:true, attributeFilter:['class']});
+    compactHero.addEventListener?.('change', syncPreview);
+    document.addEventListener('visibilitychange', syncPreview);
+  }
+
   function setCatalog(data) {
     const rows = data?.rows || data?.catalogs;
     if (!Array.isArray(rows) || !rows.length || state.isVaultMode) return false;
-    state.catalogRows = [selection.row, ...rows.filter((row) => row.items?.length)];
+    const pool = rows.flatMap(row => row.items || []).filter(i => i.poster && i.name);
+    const options = pool.filter(i => i.ytId && i.description && i.background && i.name.length < 49);
+    if (options.length >= 10) {
+      try { localStorage.setItem('jf_feature_pool', JSON.stringify(varied(options, 32))); } catch {}
+    }
+    const current = state.heroItems[state.heroIndex];
+    if (options.length >= 10 && !current) {
+      state.heroItems = chooseFeatures(options);
+      setupHeroCarousel();
+    } else if (options.length >= 10 && state.heroIndex === 0 && !state.heroTouched) {
+      state.heroItems = [current, ...varied(options, 4, [current.id])];
+      setupHeroCarousel(true);
+    }
+    const picks = varied(pool, 16, state.heroItems.map(i => i.id));
+    const row = picks.length >= 8 ? { ...selection.row, items: picks } : selection.row;
+    state.catalogRows = [row, ...rows.filter(row => row.items?.length)];
     state.addons = data.addons || [];
     return true;
   }
@@ -919,9 +1020,16 @@
     state.loading = true;
     let cached = false;
     try {
-      const stored = JSON.parse(sessionStorage.getItem('johnflix_home_v2'));
+      const stored = JSON.parse(sessionStorage.getItem('johnflix_home_v3'));
       if (stored && Date.now() - stored.at < 10 * 60 * 1000) cached = setCatalog(stored);
     } catch {}
+    if (!state.heroItems.length) {
+      let saved = [];
+      try { saved = JSON.parse(localStorage.getItem('jf_feature_pool')) || []; } catch {}
+      state.heroItems = chooseFeatures(Array.isArray(saved) && saved.length >= 10 ? saved : selection.hero);
+      if (!state.heroItems.length) state.heroItems = chooseFeatures(selection.hero);
+      setupHeroCarousel();
+    }
     state.loading = !cached;
     if (state.activeFilter === 'all') renderCatalogRows();
     if (cached) return;
@@ -933,7 +1041,7 @@
       if (response.ok && setCatalog(data)) {
         try {
           const cache = { at: Date.now(), rows: data.rows || data.catalogs, addons: state.addons };
-          sessionStorage.setItem('johnflix_home_v2', JSON.stringify(cache));
+          sessionStorage.setItem('johnflix_home_v3', JSON.stringify(cache));
         } catch {}
       }
     } catch {} finally {
@@ -945,7 +1053,7 @@
       }
     }
   }
-  function setupHeroCarousel() {
+  function setupHeroCarousel(keepCurrent = false) {
     el.heroIndicators.replaceChildren();
     state.heroItems.forEach((item, idx) => {
       const button = document.createElement('button');
@@ -954,6 +1062,7 @@
       button.setAttribute('aria-label', item.name);
       const img = new Image();
       img.alt = '';
+      img.onerror = () => { img.onerror = null; img.src = item.poster || artwork(item); };
       img.src = selection.hero.includes(item) ? `/art/${item.id}-208.webp` : item.poster;
       button.appendChild(img);
       button.onclick = () => {
@@ -961,7 +1070,9 @@
       };
       el.heroIndicators.appendChild(button);
     });
-    updateHeroSlide();
+    if (keepCurrent) {
+      [...el.heroIndicators.children].forEach((b,i) => b.setAttribute('aria-pressed', String(i === state.heroIndex)));
+    } else updateHeroSlide();
   }
 
   function metadata(item, detailed = false) {
@@ -977,17 +1088,28 @@
   function updateHeroSlide() {
     const item = state.heroItems[state.heroIndex];
     if (!item) return;
+    if (state.heroSeq) state.heroTouched = true;
     const seq = ++state.heroSeq;
+    el.heroBackdrop.querySelector('img')?.remove();
+    stopPreview();
+    syncPreview();
     const img = new Image();
     img.alt = '';
     img.fetchPriority = 'high';
     img.onload = () => {
       if (seq !== state.heroSeq) return;
-      el.heroBackdrop.replaceChildren(img);
+      el.heroBackdrop.querySelector('img')?.remove();
+      el.heroBackdrop.prepend(img);
     };
-    img.onerror = () => { img.onerror = null; if (item.poster) img.src = item.poster; };
+    img.onerror = () => {
+      if (seq !== state.heroSeq) return;
+      img.onerror = () => el.heroBackdrop.querySelector('img')?.remove();
+      if (item.poster) img.src = item.poster;
+      else img.onerror();
+    };
     img.src = artwork(item);
     el.heroBanner.dataset.title = item.id;
+    el.heroBanner.classList.toggle("long-title", item.name.length > 22);
     el.heroFeaturedTag.textContent = item.type === 'series' ? 'Série em destaque' : 'Filme em destaque';
     el.heroTitle.textContent = item.name;
     if (item.id === 'tt15239678') {
@@ -1098,7 +1220,7 @@
       else b.removeAttribute('aria-current');
     });
     renderContinueWatching();
-    const existing = all && !state.isVaultMode && container.dataset.view === 'all'
+    const existing = state.catalogRows[0] === selection.row && all && !state.isVaultMode && container.dataset.view === 'all'
       && container.querySelector('[data-row="editorial"]');
     container.dataset.view = filter;
     container.replaceChildren();
@@ -2367,13 +2489,24 @@
     const img = card.querySelector('img');
     const isTv = item.type === 'tv';
     const fallback = isTv ? getTvPosterSvg(item) : `https://images.metahub.space/poster/medium/${item.id}/img`;
-    const imageList = [...new Set([opts.isContinueWatching && artwork(item), item.poster, fallback].filter(Boolean))];
+    const backup = [...selection.row.items, ...selection.hero].find(i => i.id === item.id);
+    const imageList = [...new Set([opts.isContinueWatching && artwork(item), backup?.poster,
+      item.poster, ...(item.altPosters || []), fallback, item.background,
+      /^tt\d+$/.test(item.id) && 'https://images.metahub.space/background/medium/' + item.id + '/img',
+      /^[\w-]{11}$/.test(item.ytId) && 'https://i.ytimg.com/vi/' + item.ytId + '/hqdefault.jpg'
+    ].filter(Boolean))];
+    const label = img.previousElementSibling;
+    const hue = [...title].reduce((n,c) => (n*31 + c.charCodeAt(0)) % 360, 0);
+    label.style.setProperty('--cover-hue', hue);
     const loadPoster = () => {
       if (imageList.length) img.src = imageList.shift();
-      else img.remove();
+      else { img.remove(); label.classList.add('cover-art'); }
     };
     img.onerror = loadPoster;
-    img.onload = () => { img.previousElementSibling.hidden = true; };
+    img.onload = () => {
+      if (!isTv && (img.naturalWidth < 90 || img.naturalHeight < 80)) loadPoster();
+      else label.hidden = true;
+    };
     loadPoster();
     card.querySelector('.mylist-btn').onclick = (e) => {
       e.stopPropagation();
@@ -2531,7 +2664,7 @@
     const q = normalizeSearchStr(rawQuery);
     if (!q) return 0;
     const qTokens = q.split(' ').filter(Boolean);
-    const candidates = [item.name, item.originalName, ...(item.altNames || [])]
+    const candidates = [item.name, item.originalName, item.originalTitle, item.altName, ...(item.altNames || [])]
       .filter(Boolean)
       .map(normalizeSearchStr);
     let best = 0;
@@ -2660,6 +2793,7 @@
   // Search handler
   async function performSearch(query) {
     const seq = ++searchSeq;
+    state.lastSearchResults = [];
     state.lastSearchQuery = query;
     state.searchTypeFilter = ['movie', 'series'].includes(state.activeFilter) ? state.activeFilter : 'all';
     enterSearchView('Busca');
@@ -2673,7 +2807,7 @@
 
     // Instant local match from loaded catalogs & My List while API resolves
     const localMap = new Map();
-    state.catalogRows.forEach((r) => {
+    [ ...state.catalogRows, { items: [...selection.hero, ...selection.row.items] } ].forEach((r) => {
       (r.items || []).forEach((item) => {
         const sc = computeSearchSimilarity(item, query);
         if (sc >= 180 && !localMap.has(`${item.type}:${item.id}`)) {
@@ -2701,12 +2835,12 @@
       const merged = new Map(localMap);
       (data.results || []).forEach((item, idx) => {
         const key = `${item.type}:${item.id}`;
-        const sc = Math.max(computeSearchSimilarity(item, query), 500 - idx * 8);
+        const sc = Math.max(computeSearchSimilarity(item, query), 510 - idx * 8) + Math.max(0, 48 - idx);
         if (!merged.has(key)) {
           merged.set(key, { ...item, _score: sc });
         } else {
           const prev = merged.get(key);
-          merged.set(key, { ...prev, ...item, _score: Math.max(prev._score || 0, sc) });
+          merged.set(key, { ...prev, ...item, poster: prev.poster || item.poster, altPosters: [item.poster, ...(item.altPosters || [])], _score: Math.max(prev._score || 0, sc) });
         }
       });
 

@@ -1205,6 +1205,8 @@ async function searchCatalog(query) {
   if (cached) return cached;
 
   const endpoints = [
+    { type: 'movie', url: `https://fenixflix.fenixhub.online/catalog/movie/busca_fenix/search=${cleanQ}.json` },
+    { type: 'series', url: `https://fenixflix.fenixhub.online/catalog/series/busca_fenix/search=${cleanQ}.json` },
     { type: 'movie', url: `https://fenixflix.fenixhub.online/catalog/movie/populares_fenix/search=${cleanQ}.json` },
     { type: 'series', url: `https://fenixflix.fenixhub.online/catalog/series/populares_fenix/search=${cleanQ}.json` },
     { type: 'movie', url: `https://v3-cinemeta.strem.io/catalog/movie/top/search=${cleanQ}.json` },
@@ -1231,15 +1233,19 @@ async function searchCatalog(query) {
     })
   );
 
-  const seen = new Set();
+  const seen = new Map();
   const merged = [];
   for (const group of results) {
     for (const item of group) {
       if (!item.id || !item.name) continue;
       const key = `${item.type}:${item.id}`;
-      if (!seen.has(key)) {
-        seen.add(key);
+      const previous = seen.get(key);
+      if (!previous) {
+        seen.set(key, item);
         merged.push(item);
+      } else {
+        previous.altNames = [...new Set([...(previous.altNames || []), item.name])];
+        previous.altPosters = [...new Set([...(previous.altPosters || []), item.poster].filter(Boolean))];
       }
     }
   }

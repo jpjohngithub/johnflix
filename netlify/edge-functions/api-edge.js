@@ -1056,6 +1056,7 @@ export default async (request) => {
                 const prev = richById.get(itemId) || {};
                 richById.set(itemId, {
                   ...prev,
+                  names: [...new Set([...(prev.names || []), item.name, m.originalName, m.original_title].filter(Boolean))],
                   trueType: isCinemetaRow ? src.type : (prev.trueType || (looksLikeSeries ? 'series' : '')),
                   ytId: item.ytId || prev.ytId || '',
                   imdbRating: item.imdbRating || prev.imdbRating || '',
@@ -1103,6 +1104,7 @@ export default async (request) => {
               const prev = richById.get(item.id) || {};
               richById.set(item.id, {
                 ...prev,
+                names: [...new Set([...(prev.names || []), m.name, m.originalName].filter(Boolean))],
                 trueType: detectedType || prev.trueType || item.type,
                 ytId: ytId || prev.ytId || '',
                 imdbRating: m.imdbRating || prev.imdbRating || '',
@@ -1125,6 +1127,7 @@ export default async (request) => {
           const rich = richById.get(item.id);
           if (rich) {
             if (rich.trueType) item.type = rich.trueType;
+            item.altNames = [...new Set([item.name, ...(rich.names || [])].filter(Boolean))];
             if (rich.ptName) item.name = rich.ptName;
             if (rich.ptDesc) item.description = rich.ptDesc;
             if (!item.ytId && rich.ytId) item.ytId = rich.ytId;
@@ -1350,7 +1353,7 @@ export default async (request) => {
                       id: item.id,
                       type: itemType,
                       name: item.l,
-                      altName: query, // Store the user's localized query that matched this IMDb entity
+                      altName: item.originalTitle || item.otl || '',
                       imdbRankBoost: Math.max(0, 180 - idx * 25),
                       poster: item.i?.imageUrl || `https://images.metahub.space/poster/medium/${item.id}/img`,
                       background: `https://images.metahub.space/background/large/${item.id}/img`,
@@ -1408,7 +1411,8 @@ export default async (request) => {
           if (!existing) {
             byKey.set(k, item);
           } else {
-            // Merge Portuguese/localized title or richer metadata if available
+            existing.altNames = [...new Set([...(existing.altNames || []), existing.name, item.name, item.altName].filter(Boolean))];
+            existing.altPosters = [...new Set([...(existing.altPosters || []), item.poster].filter(p => p && p !== existing.poster))];
             const itemNorm = norm(item.name);
             const existNorm = norm(existing.name);
             const itemMatchesBetter = itemNorm.includes(qNorm) && !existNorm.includes(qNorm);
@@ -1429,7 +1433,7 @@ export default async (request) => {
         const n1 = norm(item.name);
         const n2 = norm(item.altName || '');
         let best = 0;
-        for (const candidate of [n1, n2].filter(Boolean)) {
+        for (const candidate of [n1, n2, ...(item.altNames || []).map(norm)].filter(Boolean)) {
           let sc = 0;
           if (candidate === qNorm) sc = 1000;
           else if (candidate.startsWith(qNorm + ' ') || candidate.startsWith(qNorm)) sc = 820 - Math.min(120, candidate.length - qNorm.length);
