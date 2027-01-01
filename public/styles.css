@@ -677,18 +677,6 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .tv-access{display:flex;gap:4px;background:#08070d;padding:4px;border-radius:12px;margin:10px 16px 0}
 .tv-access button{flex:1;border-radius:9px;padding:9px 3px;font-size:13px;font-weight:700;color:#c4bacd}
 .tv-access button[aria-pressed=true]{background:#6835a8;color:white}
-.tv-sub{overflow:auto;scrollbar-width:thin;padding:0 16px 16px;overscroll-behavior:contain}
-.tv-sub p{font-size:13px;color:#c7bcd6;padding:14px 3px;line-height:1.55}
-.tv-sub a,.tv-sbt{display:flex;align-items:center;gap:12px;font-weight:700;color:#f4efff;text-decoration:none;font-size:15px;padding:13px 8px;border-bottom:1px solid var(--line)}
-.tv-sub a:hover,.tv-sbt:hover{background:#a855f719}
-.tv-sub a b{margin-left:auto;color:#d8afff;font-size:20px}
-.tv-sub small{display:block;font-size:12px;color:#bbb1c8;margin-top:3px}
-.tv-sbt{font-size:13px;color:#d8c9ec}
-.tv-sbt img{width:28px;height:28px;object-fit:contain}
-@media(max-width:900px){.tv-sbt{padding:5px 14px}.tv-sbt img{width:20px;height:20px}.tv-sub{height:max(230px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 260px))}.live-guide{height:max(180px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 363px))}}
-.tv-outlets{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
-.tv-outlets a{font-size:13px;font-weight:700;color:#dcc3ff;text-decoration:none;border:none;padding:10px}
-.tv-outlets a:hover,.tv-variation:hover{text-decoration:underline}
 .tv-networks{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 16px}
 .tv-networks summary{cursor:pointer;padding:15px 6px;font-weight:750;border-bottom:1px solid var(--line)}
 .tv-networks summary small{float:right;color:#cba5ff}
@@ -699,3 +687,7 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .tv-variation{font-size:12px;color:#d4afff;font-weight:700}
 .tv-meta{flex-wrap:wrap;gap:6px 10px}
 @media(max-width:900px){.tv-networks{height:max(240px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 265px))}.tv-outlets a{font-size:12px;padding:6px 10px}.tv-sbt img{display:none}}
+
+.live-screen iframe{width:100%;height:100%;border:0;display:block}
+.tv-shortcuts button:nth-child(2) .tv-mark{background:transparent}
+@media(max-width:900px){.live-guide{height:max(190px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 330px))}}
