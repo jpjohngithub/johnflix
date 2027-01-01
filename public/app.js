@@ -3975,7 +3975,7 @@
       const data = await (async () => {
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const d = await prefetchStreams(type, targetId, item, { fast: wantAutoPlay || type === 'movie' || type === 'series' });
+            const d = await prefetchStreams(type, targetId, item, { fast: usesVodServers(item) ? wantAutoPlay : wantAutoPlay || type === 'movie' || type === 'series' });
             if (Array.isArray(d?.streams) && (d.streams.length > 0 || d.hasPending)) return d;
             if (attempt === 2) return d;
           } catch (e) {
@@ -4132,10 +4132,6 @@
     controls.replaceChildren();
     list.replaceChildren();
     const streams = state.currentStreams;
-    if (!streams.length) {
-      list.innerHTML = `<p class="empty-sources">${el.streamsLoading.classList.contains('hidden') ? 'Nenhuma fonte disponível para este título.' : 'Consultando servidores…'}</p>`;
-      return;
-    }
     const filter = (key, label, entries) => {
       const select = document.createElement('select');
       select.name = key;
@@ -4147,9 +4143,31 @@
       controls.appendChild(select);
       return select;
     };
-    const server = drawer && filter('addonId', 'Todos os servidores', new Map(streams.map((s) => [s.addonId, s.addonName || s.addonId])));
+    const providers = new Map((state.addons || []).map(a => [a.id, {addonName:a.name}]));
+    for (const srv of state.servers || []) providers.set(srv.addonId, srv);
+    const counts = new Map();
+    for (const source of streams) {
+      if (!providers.has(source.addonId)) providers.set(source.addonId, source);
+      counts.set(source.addonId, (counts.get(source.addonId) || 0) + 1);
+    }
+    function availability(id) {
+      const srv = providers.get(id);
+      if (counts.has(id)) return String(counts.get(id));
+      if (['orangebyte','tvdb_search'].includes(id)) return 'Somente catálogo';
+      if (srv?.status === 'loading') return 'Consultando...';
+      if (['offline','timeout'].includes(srv?.status)) return 'Sem resposta';
+      if (srv?.count) return 'Sem fontes compatíveis';
+      return 'Sem fontes para este título';
+    }
+    const options = new Map([...providers].map(([id,srv]) =>
+      [id, (srv.addonName || id) + ' (' + availability(id) + ')']));
+    const server = drawer && filter('addonId', 'Todos os servidores (' + options.size + ')', options);
     const quality = filter('quality', 'Qualidade', new Map(streams.map((s) => [s.quality, s.quality])));
     const audio = filter('audio', 'Áudio', new Map(streams.map((s) => [s.audio, s.audio])));
+    if (server) server.onchange = () => {
+      quality.value = audio.value = '';
+      draw();
+    };
     const status = document.createElement('small');
     status.setAttribute('aria-live', 'polite');
     controls.appendChild(status);
@@ -4163,10 +4181,18 @@
         (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
       if (drawer) results.sort((a, b) => Number(b === selected) - Number(a === selected) || Number(isStreamPlayableNow(b)) - Number(isStreamPlayableNow(a)));
       status.textContent = `${results.length} ${results.length === 1 ? 'fonte' : 'fontes'}`;
+      if (drawer && !addon) status.textContent += ' em ' + counts.size + ' de ' + options.size + ' servidores';
       list.replaceChildren();
       list.scrollTop = 0;
       list.onscroll = null;
       if (!results.length) {
+        if (providers.has(addon) && !counts.has(addon)) {
+          const message = document.createElement('p');
+          message.className = 'empty-sources';
+          message.textContent = providers.get(addon).addonName + ' - ' + availability(addon);
+          list.appendChild(message);
+          return;
+        }
         list.innerHTML = '<p class="empty-sources">Nenhum resultado. Experimente outra combinação.</p>';
         return;
       }
