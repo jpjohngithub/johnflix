@@ -1505,8 +1505,8 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const fullCacheKey = `streams:v33:full:${type}:${decodedId}`;
-      const fastCacheKey = `streams:v33:fast:${type}:${decodedId}`;
+      const fullCacheKey = `streams:v34:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:v34:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
       const cachedFull = getEdgeCache(fullCacheKey);
@@ -1528,7 +1528,7 @@ export default async (request) => {
       const tmdbPromise = (async () => {
         try {
           const metaData = await fetchJson(`https://v3-cinemeta.strem.io/meta/${type}/${encodeURIComponent(baseImdb)}.json`, 2200);
-          return metaData?.meta?.moviedb_id || null;
+          return metaData?.meta?.id === baseImdb ? metaData.meta.moviedb_id : null;
         } catch (e) {
           return null;
         }
@@ -1692,7 +1692,15 @@ export default async (request) => {
         .map(({ addon, rawStreams, sourceStatus, sourceError, latencyMs }) => {
           const filteredRaw = (rawStreams || []).filter((s) => !isBadSubServer(s));
           let streams = filteredRaw
-            .map((s) => normalizeStream(s, addon))
+            .map((s) => {
+              const stream = normalizeStream(s, addon);
+              // FrameX returns server labels only. Preserve the exact TMDB lookup context.
+              if (stream && addon.id === 'framextv') {
+                stream.lookupId = decodedId;
+                stream.lookupType = type;
+              }
+              return stream;
+            })
             .filter((s) => s && (s.proxyUrl || s.directUrl || s.infoHash || s.sourceUrl));
 
           streams.sort(sortStreamsUniversal);

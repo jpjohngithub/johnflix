@@ -4927,17 +4927,27 @@
       const imdb = String(item.imdb_id || item.imdbId || item.id || '').match(/\btt\d{7,10}\b/i)?.[0]?.toLowerCase();
       const sourceIds = rawText.match(/tt\d{7,10}(?!\d)/g) || [];
       if (imdb && sourceIds.some(id => id !== imdb)) return false;
+      const expectedId = item.type === 'series'
+        ? [imdb, Number(state.currentSeason), Number(state.currentEpisode)].join(':') : imdb;
+      const scoped = stream.addonId === 'framextv' && imdb && stream.lookupType === item.type
+        && stream.lookupId === expectedId;
+      if (stream.addonId === 'framextv' && !scoped) return false;
       const first = normalize(title.split(/[\u2022\n]/)[0]);
-      const match = aliases.some(alias => {
-        if (first === alias) return true;
-        if (!first.startsWith(alias + ' ')) return false;
-        const tail = first.slice(alias.length + 1);
-        return /^(?:19\d\d|20\d\d|[st]\s?\d+(?:e\d+)?|\d+x\d+|season|temporada|complete|dublado|legendado|dual|4k|hd|(?:480|720|1080|2160)p)\b/.test(tail);
+      const filename = normalize(stream.releaseTitle);
+      const matches = text => aliases.some(alias => {
+        if (text === alias) return true;
+        if (!text.startsWith(alias + ' ')) return false;
+        const tail = text.slice(alias.length + 1);
+        return /^(?:19\d\d|20\d\d|[st]\s?\d+(?:e\d+)?|\d+x\d+|season|temporada|complete|dublado|legendado|dual|4k|hd|(?:480|720|1080|2160)p)\b/.test(tail)
+          || (item.type === 'series' && /^(?:us|uk) (?:s\d+|season)\b/.test(tail));
       });
-      if (!match) return false;
-      const episodes = [...title.matchAll(/\b(?:[st]\s*(\d{1,3})[\s._:-]*ep?\s*(\d{1,4})|(\d{1,3})x(\d{1,4}))\b/gi)];
+      const fileMatch = item.type === 'series' && matches(filename)
+        && /\b(?:[st]\d+ ?ep?\d+|\d+x\d+)\b/.test(filename);
+      if (!scoped && !matches(first) && !fileMatch) return false;
+      const episodeText = [title, stream.releaseTitle].join(' ').replace(/_/g, ' ');
+      const episodes = [...episodeText.matchAll(/\b(?:[st]\s*(\d{1,3})[\s._:-]*ep?\s*(\d{1,4})|(\d{1,3})x(\d{1,4}))\b/gi)];
       if (item.type === 'series') {
-        if (!episodes.length || episodes.some(m => Number(m[1] || m[3]) !== Number(state.currentSeason)
+        if ((!scoped && !episodes.length) || episodes.some(m => Number(m[1] || m[3]) !== Number(state.currentSeason)
           || Number(m[2] || m[4]) !== Number(state.currentEpisode))) return false;
       } else {
         if (episodes.length) return false;
@@ -4945,11 +4955,11 @@
         // Read release years only after the matched title, so titles like 1917 remain intact.
         const alias = aliases.filter(a => first === a || first.startsWith(a + ' '))
           .sort((a, b) => b.length - a.length)[0];
-        const release = first.slice(alias.length).trim().match(/^(19\d\d|20\d\d)\b/)
+        const release = first.slice(alias?.length || 0).trim().match(/^(19\d\d|20\d\d)\b/)
           || title.match(/[\u2022\n]\s*\(?(19\d\d|20\d\d)\)?(?:\s|$)/);
         if (Number.isFinite(year)) {
           if (release && Number(release[1]) !== year) return false;
-          if (!release && imdb && !sourceIds.includes(imdb)) return false;
+          if (!scoped && !release && imdb && !sourceIds.includes(imdb)) return false;
         }
       }
     }
