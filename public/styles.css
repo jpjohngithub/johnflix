@@ -712,3 +712,17 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .pair-dialog input{font-size:24px;letter-spacing:.3em;text-align:center;padding:10px}
 .player-open .tv-leanback-banner{display:none}
 .tv-pair-display{font-size:22px;letter-spacing:.06em}
+
+.about-heading,.modal-cast h4{font-size:16px;color:var(--text);margin-bottom:8px}
+.modal-cast{margin:18px 0 22px}
+.modal-cast ul,.source-shortcuts{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0;margin:0}
+.modal-cast li,.source-shortcuts button{background:#ffffff0a;border:1px solid #ffffff20;border-radius:12px;padding:7px 12px;color:#eceaf6;font-size:13px}
+.inline-trailer{overflow:hidden;border-radius:16px;background:#000;margin:0 0 22px;scroll-margin-top:16px}
+.inline-trailer .trailer-header{justify-content:space-between;background:#191822}
+.inline-trailer iframe{display:block;width:100%;aspect-ratio:16/9}
+.source-shortcuts{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(137px,100%),1fr))}
+.source-shortcuts button{text-align:left;cursor:pointer;min-width:0}
+.source-shortcuts button:hover,.source-shortcuts button[aria-pressed=true]{background:#6700e632;border-color:#a679ff}
+.source-shortcuts span{display:block;color:#bcb6ce;font-size:11px;margin-top:4px}
+
+@media(max-height:560px){.player-drawer .source-shortcuts{display:flex;flex-wrap:nowrap;overflow-x:auto}.player-drawer .source-shortcuts button{flex:0 0 auto}.player-drawer .source-tools{margin:4px 0}}

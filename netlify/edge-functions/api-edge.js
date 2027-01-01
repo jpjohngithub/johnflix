@@ -1505,8 +1505,8 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const fullCacheKey = `streams:v35:full:${type}:${decodedId}`;
-      const fastCacheKey = `streams:v35:fast:${type}:${decodedId}`;
+      const fullCacheKey = `streams:v36:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:v36:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
       const cachedFull = getEdgeCache(fullCacheKey);
@@ -1525,10 +1525,14 @@ export default async (request) => {
       const epNumber = idParts[2] || '1';
 
       // Resolve TMDB ID from Cinemeta in parallel so FrameXTV & Flix-Streams can query by TMDB ID
+      let movieIdentity = null;
       const tmdbPromise = (async () => {
         try {
           const metaData = await fetchJson(`https://v3-cinemeta.strem.io/meta/${type}/${encodeURIComponent(baseImdb)}.json`, 2200);
-          return metaData?.meta?.id === baseImdb ? metaData.meta.moviedb_id : null;
+          const meta = metaData?.meta;
+          if (meta?.id !== baseImdb) return null;
+          if (type === 'movie') movieIdentity = {id:baseImdb, year:meta.year || meta.releaseInfo, runtime:meta.runtime};
+          return meta.moviedb_id || null;
         } catch (e) {
           return null;
         }
@@ -1667,6 +1671,7 @@ export default async (request) => {
         ]);
       }
 
+      if (type === 'movie') await tmdbPromise;
       const rawAddonResponses = addonResultsState.map((e) => ({ ...e }));
       const hasPending = Boolean(isFast) || addonResultsState.some((e) => !e.done);
 
@@ -1727,6 +1732,7 @@ export default async (request) => {
       const bodyStr = JSON.stringify({
         id: decodedId,
         type,
+        movieIdentity,
         hasPending,
         totalStreams: allStreams.length,
         servers: addonResults,

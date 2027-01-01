@@ -391,7 +391,7 @@
     });
     $('modalTrailerBtn').onclick = () => mountModalTrailer(state.trailerId);
     $('closeTrailer').onclick = stopModalTrailer;
-    $('trailerDialog').addEventListener('close', () => el.modalTrailerWrap.replaceChildren());
+
     $('synopsisToggle').onclick = () => {
       const expanded = el.modalDesc.classList.toggle('expanded');
       $('synopsisToggle').textContent = expanded ? 'Ler menos' : 'Ler mais';
@@ -823,7 +823,7 @@
     window.addEventListener('keydown', (e) => {
       const isBack = e.key === 'Escape' || e.key === 'Back' || e.keyCode === 10009 || e.keyCode === 461;
       if (isBack) {
-        if ($('trailerDialog').open) return;
+        if (!$('inlineTrailer').hidden) { stopModalTrailer(); return; }
         if (!el.playerServerDrawer.classList.contains('hidden') && !el.playerOverlay.classList.contains('hidden')) {
           el.playerServerDrawer.classList.add('hidden');
           showPlayerHud();
@@ -3548,14 +3548,43 @@
   }
   function mountModalTrailer(ytId) {
     if (!/^[\w-]{11}$/.test(ytId || '')) return;
-    $('trailerTitle').textContent = state.currentItem.name;
-    $('trailerLink').href = `https://www.youtube.com/watch?v=${ytId}`;
-    el.modalTrailerWrap.innerHTML = `<iframe title="Trailer" src="https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
-    $('trailerDialog').showModal();
+    if (!$('inlineTrailer').hidden) return stopModalTrailer();
+    $('trailerTitle').textContent = state.currentItem.name + ' · Trailer';
+    const frame = document.createElement('iframe');
+    frame.title = $('trailerTitle').textContent;
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.src = 'https://www.youtube-nocookie.com/embed/' + ytId + '?autoplay=1&playsinline=1&rel=0';
+    $('inlineTrailer').hidden = false;
+    $('modalTrailerBtn').setAttribute('aria-expanded','true');
+    el.modalTrailerWrap.replaceChildren(frame);
+    $('inlineTrailer').scrollIntoView({block:'nearest',behavior:motion()});
   }
   function stopModalTrailer() {
-    if ($('trailerDialog').open) $('trailerDialog').close();
+    $('inlineTrailer').hidden = true;
+    $('modalTrailerBtn').setAttribute('aria-expanded','false');
     el.modalTrailerWrap.replaceChildren();
+  }
+  function showCast(cast) {
+    const names = [...new Set((Array.isArray(cast) ? cast : []).map(x => typeof x === 'string' ? x : x?.name).filter(Boolean))];
+    el.modalCast.classList.toggle('hidden', !names.length);
+    const heading = document.createElement('h4');
+    heading.textContent = 'Elenco';
+    const list = document.createElement('ul');
+    for (const name of names) {
+      const actor = document.createElement('li');
+      actor.textContent = name;
+      list.append(actor);
+    }
+    el.modalCast.replaceChildren(heading, list);
+  }
+  function wrongRuntime(duration) {
+    const ref = state.movieIdentity;
+    if (state.currentItem?.type !== 'movie' || ref?.id !== state.currentItem.id) return false;
+    const expected = parseInt(ref.runtime, 10) * 60;
+    return expected >= 600 && Number.isFinite(duration) && duration > 0
+      && Math.abs(duration - expected) > Math.max(480, expected * 0.12);
   }
   function syncSynopsis() {
     if (el.detailsModal.classList.contains('hidden') || el.modalDesc.classList.contains('expanded')) return;
@@ -3658,18 +3687,9 @@
     el.modalDesc.textContent = item.description || '';
     el.modalMeta.innerHTML = metadata(item, true);
 
-    if (el.modalCast) {
-      if (Array.isArray(item.cast) && item.cast.length > 0) {
-        el.modalCast.textContent = `Elenco: ${item.cast.slice(0, 5).join(', ')}`;
-        el.modalCast.classList.remove('hidden');
-      } else {
-        el.modalCast.textContent = '';
-        el.modalCast.classList.add('hidden');
-      }
-    }
-
-
-
+    showCast(item.cast);
+    state.movieIdentity = item.type === 'movie' ? item : null;
+    state.rejectedSources = new Set();
     renderModalRecommendations(item);
     updateModalMyListButton();
 
@@ -3680,7 +3700,7 @@
     el.streamsLoading.classList.remove('hidden');
 
     // Start prefetching streams immediately in parallel with metadata!
-    const initialTargetId = customStreamId || (item.type === 'series' ? `${item.id}:${state.currentSeason}:${state.currentEpisode}` : item.id);
+    const initialTargetId = item.type === 'movie' ? item.id : customStreamId || (item.type === 'series' ? `${item.id}:${state.currentSeason}:${state.currentEpisode}` : item.id);
 
     // If user clicked "Assistir" directly, open the Player overlay immediately so they enter the movie in <50ms!
     if (autoPlayFirst) {
@@ -3707,7 +3727,7 @@
       const metaRes = await fetch(metaUrl);
       const metaData = await metaRes.json();
       if (state.detailsSeq !== seq) return;
-      if (metaData && metaData.meta) {
+      if (metaData?.meta && (!metaData.meta.id || metaData.meta.id === item.id)) {
         state.currentMeta = metaData.meta;
         if (!isVaultItem) {
           const realType = (metaData.meta.type === 'series' || (Array.isArray(metaData.meta.videos) && metaData.meta.videos.length > 1))
@@ -3731,14 +3751,12 @@
         if (metaData.meta.background && !bg) {
           el.modalHero.style.backgroundImage = 'url(' + JSON.stringify(String(metaData.meta.background)) + ')';
         }
-        el.modalMeta.innerHTML = metadata({ ...metaData.meta, ...item }, true);
+        el.modalMeta.innerHTML = metadata({ ...item, ...metaData.meta }, true);
         requestAnimationFrame(syncSynopsis);
-        if (el.modalCast && Array.isArray(metaData.meta.cast) && metaData.meta.cast.length > 0) {
-          el.modalCast.textContent = `Elenco: ${metaData.meta.cast.slice(0, 5).join(', ')}`;
-          el.modalCast.classList.remove('hidden');
-        }
+        if (metaData.meta.cast?.length) showCast(metaData.meta.cast);
+        if (item.type === 'movie' && metaData.meta.runtime) state.movieIdentity = metaData.meta;
         const metaYtId = metaData.meta.ytId || (Array.isArray(metaData.meta.trailers) && metaData.meta.trailers[0] && metaData.meta.trailers[0].source) || null;
-        state.trailerId ||= metaYtId;
+        state.trailerId = metaYtId || state.trailerId;
         $('modalTrailerBtn').classList.toggle('hidden', !state.trailerId);
       }
     } catch (e) {}
@@ -3932,6 +3950,12 @@
       if (currentLoadTargetId !== targetId || seq !== state.loadSeq) return;
       el.streamsLoading.classList.add('hidden');
 
+      if (item.type === 'movie' && data.movieIdentity?.id === item.id && data.movieIdentity.runtime) {
+        state.movieIdentity = data.movieIdentity;
+        item.runtime = data.movieIdentity.runtime;
+        if (data.movieIdentity.year) item.year = parseInt(data.movieIdentity.year, 10) || item.year;
+        if (wrongRuntime(item.duration)) { state.pendingResume = 0; state.isResuming = false; }
+      }
       state.currentStreams = selectTitleSources(data.streams || [], item);
       el.streamCounter.textContent = state.currentStreams.length;
 
@@ -4078,6 +4102,29 @@
     }
     for (const s of streams) if (!options.has(s.addonId)) options.set(s.addonId, s.addonName || s.addonId);
     const server = drawer && filter('addonId', 'Todos os servidores', options);
+    const shortcuts = document.createElement('div');
+    shortcuts.className = 'source-shortcuts';
+    const legacy = ['orangebyte','cinetorrent','bestcine','fenixflix','froststream','magneto'];
+    for (const id of legacy) {
+      const srv = state.servers?.find(s => s.addonId === id);
+      if (!srv) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.provider = id;
+      const count = streams.filter(s => s.addonId === id).length;
+      const detail = document.createElement('span');
+      detail.textContent = count ? count + (count === 1 ? ' fonte' : ' fontes') : 'Ver alternativas';
+      button.append(srv.addonName, detail);
+      button.onclick = () => {
+        const active = button.getAttribute('aria-pressed') === 'true';
+        if (drawer) server.value = active ? '' : id;
+        else state.activeAddonFilter = active ? 'all' : id;
+        quality.value = audio.value = '';
+        draw();
+      };
+      shortcuts.append(button);
+    }
+    controls.prepend(shortcuts);
     const quality = filter('quality', 'Qualidade', new Map(streams.map((s) => [s.quality, s.quality])));
     const audio = filter('audio', 'Áudio', new Map(streams.map((s) => [s.audio, s.audio])));
     const status = document.createElement('small');
@@ -4085,6 +4132,7 @@
     controls.appendChild(status);
     function draw() {
       const addon = drawer ? server.value : state.activeAddonFilter;
+      for (const b of shortcuts.children) b.setAttribute('aria-pressed', String(addon === b.dataset.provider));
       const alternative = addon && addon !== 'all' && !streams.some(s => s.addonId === addon);
       const results = streams.filter(s =>
         (!addon || addon === 'all' || alternative || s.addonId === addon) &&
@@ -4931,7 +4979,7 @@
   }
 
   function selectTitleSources(streams, item) {
-    const verified = streams.filter(s => isStreamRelevant(s, item));
+    const verified = streams.filter(s => !state.rejectedSources?.has(getStreamKey(s)) && isStreamRelevant(s, item));
     if (item?.type !== 'movie') return verified;
     // Some original Mico-Leão entries contain quality only. Recover the exact file,
     // never a different torrent or an arbitrary first file from a multi-file release.
@@ -5301,8 +5349,6 @@
           isValidCloud(s) && !s.isHevcOrMkv
         ) || (state.currentStreams || []).find((s) =>
           isValidCloud(s)
-        ) || (state.currentStreams || []).find((s) =>
-          ['direct', 'hls'].includes(s.playType)
         );
 
         if (matchCloud) {
@@ -5425,7 +5471,7 @@
         ? (i.targetStreamId === targetId || (i.id === state.currentItem?.id && i.season === state.currentSeason && i.episode === state.currentEpisode))
         : (i.id === state.currentItem?.id || i.targetStreamId === targetId))
     );
-    const resumeAt = (state.pendingResume > 5)
+    const resumeAt = wrongRuntime(cwEntry?.duration) ? 0 : (state.pendingResume > 5)
       ? state.pendingResume
       : (cwEntry && cwEntry.savedTime > 5 ? cwEntry.savedTime : 0);
 
@@ -5529,7 +5575,31 @@
         state.isResuming = false;
       }
     };
-    el.cloudVideo.onloadedmetadata = () => { applyResume(); hideLoader(); };
+    let waitingForMetadata = false;
+    function rejectWrongMovie() {
+      if (state.currentStream !== stream) return true;
+      if (!wrongRuntime(el.cloudVideo.duration)) return false;
+      const key = getStreamKey(stream);
+      state.rejectedSources.add(key);
+      state.currentStreams = state.currentStreams.filter(s => getStreamKey(s) !== key);
+      el.streamCounter.textContent = state.currentStreams.length;
+      el.cloudVideo.pause();
+      clearVideoHandlers();
+      el.cloudVideo.removeAttribute('src');
+      el.cloudVideo.load();
+      renderStreamsList();
+      renderPlayerDrawer();
+      if (!tryNextWorkingStream(stream, true)) {
+        el.playerLoaderTitle.textContent = 'A duração não corresponde ao filme';
+        el.playerLoaderSub.textContent = 'Escolha outra fonte para este título.';
+      }
+      return true;
+    }
+    el.cloudVideo.onloadedmetadata = () => {
+      if (rejectWrongMovie()) return;
+      if (waitingForMetadata) { waitingForMetadata = false; startVideoPlayback(); }
+      applyResume();
+    };
     el.cloudVideo.onloadeddata = () => { applyResume(); hideLoader(); };
     el.cloudVideo.oncanplay = () => { applyResume(); };
     el.cloudVideo.onwaiting = () => {
@@ -5642,6 +5712,11 @@
     };
 
     const startVideoPlayback = () => {
+      if (state.currentStream !== stream) return;
+      if (state.currentItem?.type === 'movie' && state.movieIdentity?.runtime) {
+        if (el.cloudVideo.readyState < 1) { waitingForMetadata = true; return; }
+        if (rejectWrongMovie()) return;
+      }
       applyResume();
       const playPromise = el.cloudVideo.play();
       if (playPromise !== undefined) {
@@ -5675,7 +5750,7 @@
     const startedViaProxy = Boolean((preferProxy && stream.proxyUrl) || !stream.directUrl);
     retrySourceOrNext = (forceFailover = false) => {
       const isForced = forceFailover === true;
-      const isDatacenterBlockedHost = /fenixhub\.online|zunderflix\.lat/i.test(stream.directUrl || '');
+      const isDatacenterBlockedHost = /zunderflix\.lat/i.test(stream.directUrl || '');
       if (!isForced && !isDatacenterBlockedHost && stream.playType === 'direct' && !startedViaProxy && !proxyFallbackTried && stream.directUrl && stream.proxyUrl && stream.directUrl !== stream.proxyUrl) {
         proxyFallbackTried = true;
         el.cloudVideo.onerror = () => tryNextWorkingStream(stream, false);
@@ -6105,7 +6180,7 @@
   // Continue Watching Management (with Remove button)
   let lastCwSaveTime = 0;
   function saveContinueWatching(item, currentTime, duration, forceSync = false) {
-    if (!item || !item.id) return;
+    if (!item || !item.id || wrongRuntime(duration)) return;
     if (state.isResuming && !forceSync) return;
     const now = Date.now();
     const isNearEnd = duration > 60 && currentTime > duration - 40;
@@ -6121,7 +6196,7 @@
         : (i.id === item.id || i.targetStreamId === targetStreamId)
     );
 
-    if (!forceSync && existing && existing.savedTime > 20 && currentTime < 15) {
+    if (!forceSync && existing && !wrongRuntime(existing.duration) && existing.savedTime > 20 && currentTime < 15) {
       return;
     }
 
