@@ -1408,8 +1408,12 @@
         const btn = document.createElement('button');
         btn.dataset.ntc = id;
         btn.setAttribute('aria-pressed', String(selectedNTC?.[0] === id));
-        const label = name.replace(/^TV /i, '').split(/\s+/)[0].slice(0, 6);
-        btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b><span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${escapeHtml(label)}</span><span>${escapeHtml(name)}<small>${escapeHtml(genre)}</small></span>`;
+        const clean = name.replace(/^(?:BR|PT|US|ES|UK)\s*:\s*/i, '');
+        const low = normalize(clean);
+        const logoKey = /sbt/.test(low) ? 'sbt' : /globo/.test(low) ? 'globo' : /record/.test(low) ? 'record' : /band/.test(low) ? 'band' : /cultura/.test(low) ? 'cultura' : /redetv/.test(low) ? 'redetv' : /cnn/.test(low) ? 'cnn' : /jovem\s*pan/.test(low) ? 'jovempan' : /caze/.test(low) ? 'cazetv' : /aparecida/.test(low) ? 'aparecida' : /tv\s*brasil/.test(low) ? 'tvbrasil' : /gazeta/.test(low) ? 'gazeta' : '';
+        const label = clean.replace(/^TV /i, '').split(/\s+/)[0].slice(0, 6);
+        const markHtml = `<span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${logoKey ? `<img src="/channels/${logoKey}.webp" alt="">` : escapeHtml(label)}</span>`;
+        btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b>${markHtml}<span>${escapeHtml(clean)}<small>${escapeHtml(genre)}</small></span>`;
         btn.onclick = () => playNTC([id, name, genre]);
         const starBtn = document.createElement('button');
         starBtn.className = 'tv-star';
