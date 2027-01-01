@@ -564,6 +564,11 @@ function ntcResolveLive(targetUrl) {
       if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
         try {
           const next = new URL(loc, u);
+          // This provider maps every synthetic segment to one continuous TS.
+          // Use its HLS rendition so each sequence number fetches a distinct file.
+          if (next.hostname === 'z1sv.site' && /\.ts$/i.test(next.pathname)) {
+            next.pathname = next.pathname.replace(/\.ts$/i, '.m3u8');
+          }
           if (/\.m3u8(?:[?#]|$)/i.test(next.pathname + next.search)) return resolve(next.toString());
         } catch {}
       }
