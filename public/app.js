@@ -220,7 +220,7 @@
   }
 
   const THEME_PRESETS = [
-    { id: 'purple', name: 'Roxo Original', color: '#a855f7' },
+    { id: 'purple', name: 'Roxo Original', color: '#6700e6' },
     { id: 'crimson', name: 'Vermelho Cinema', color: '#e50914' },
     { id: 'royal', name: 'Azul Max', color: '#3b82f6' },
     { id: 'emerald', name: 'Verde Esmeralda', color: '#10b981' },
@@ -237,13 +237,13 @@
     return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
   }
 
-  const defaults = { siteName: 'JohnFlix', accentColor: '#a855f7', navStyle: 'text', name: '', avatar: 0 };
+  const defaults = { siteName: 'JohnFlix', accentColor: '#6700e6', navStyle: 'text', name: '', avatar: 0 };
   function loadCustomConfig() {
     try {
       const value = JSON.parse(localStorage.getItem('johnflix_custom') || '{}');
       return {
         siteName: String(value.siteName || defaults.siteName).trim().slice(0, 28) || defaults.siteName,
-        accentColor: /^#[0-9a-f]{6}$/i.test(value.accentColor) ? value.accentColor : defaults.accentColor,
+        accentColor: /^#[0-9a-f]{6}$/i.test(value.accentColor) && !/^#a855f7$/i.test(value.accentColor) ? value.accentColor : defaults.accentColor,
         navStyle: ['text', 'icons', 'both'].includes(value.navStyle) ? value.navStyle : defaults.navStyle,
         name: String(value.name || '').trim().slice(0, 24),
         avatar: [0, 1, 2, 3].includes(value.avatar) ? value.avatar : 0
@@ -1795,7 +1795,7 @@
         row.innerHTML = `
           <input type="checkbox" data-cid="${escapeHtml(ch.id)}" ${isSelected ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--purple-bright);" />
           <span style="font-size:0.86rem;color:#f1f5f9;flex:1;">${escapeHtml(ch.name)}</span>
-          <span style="font-size:0.7rem;color:#a855f7;font-weight:700;">${isSelected ? 'Ativo' : 'Oculto'}</span>
+          <span style="font-size:0.7rem;color:var(--accent-text);font-weight:700;">${isSelected ? 'Ativo' : 'Oculto'}</span>
         `;
         row.querySelector('input').addEventListener('change', (e) => {
           if (e.target.checked) savedHidden.delete(ch.id);
@@ -2834,7 +2834,7 @@
   function getTvPosterSvg(item) {
     const name = ((item && item.name) || 'Canal TV').replace(/\s*\(Ao Vivo\)/gi, '').trim();
     const cleanN = name.toLowerCase();
-    let bg1 = '#130c24', bg2 = '#080410', accent = '#a855f7', badgeColor = '#ef4444', label = 'CANAL DIGITAL';
+    let bg1 = '#130c24', bg2 = '#080410', accent = '#6700e6', badgeColor = '#ef4444', label = 'CANAL DIGITAL';
     let iconSvg = '<circle cx="200" cy="240" r="54" fill="rgba(255,255,255,0.06)" stroke="' + accent + '" stroke-width="2"/><path d="M182 220 L228 240 L182 260 Z" fill="' + accent + '"/>';
 
     if (cleanN.includes('globo')) {
@@ -3914,7 +3914,7 @@
         const pingText = a.pingMs ? ` • ${a.pingMs}ms` : '';
         row.innerHTML = `
           <div class="server-modal-left">
-            <span class="server-dot" style="background:${a.color || '#a855f7'}"></span>
+            <span class="server-dot" style="background:${a.color || '#6700e6'}"></span>
             <div class="server-modal-info">
               <h4>${escapeHtml(a.name)} <span class="meta-pill">${escapeHtml(a.badge || 'CLOUD')}</span></h4>
               <p>${escapeHtml(a.manifestUrl)}</p>
