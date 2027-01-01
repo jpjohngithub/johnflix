@@ -1402,7 +1402,7 @@
       if (reset) ntcLimit = 60;
       ntcList.replaceChildren();
       const slice = matches.slice(0, ntcLimit);
-      slice.forEach(([id, name, genre], idx) => {
+      slice.forEach(([id, name, genre, logo], idx) => {
         const row = document.createElement('div');
         row.className = 'tv-row ntc-row';
         const btn = document.createElement('button');
@@ -1412,7 +1412,9 @@
         const low = normalize(clean);
         const logoKey = /sbt\s*news/.test(low) ? 'sbtnews' : /sbt/.test(low) ? 'sbtnacional' : /record/.test(low) ? 'recordtvsaopaulo' : /cultura/.test(low) ? 'tvcultura' : /redetv/.test(low) ? 'redetvmais' : /rede\s*brasil/.test(low) ? 'redebrasil' : /rede\s*minas/.test(low) ? 'redeminas' : /a\s*critica/.test(low) ? 'tvacritica' : /times\s*brasil/.test(low) ? 'timesbrasil' : '';
         const label = clean.replace(/^TV /i, '').split(/\s+/)[0].slice(0, 6);
-        const markHtml = `<span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${logoKey ? `<img src="/channels/${logoKey}.webp" alt="" onerror="this.replaceWith(document.createTextNode('${escapeHtml(label)}'))">` : escapeHtml(label)}</span>`;
+        const remote = String(logo || '').replace(/^tmdb:/, 'https://image.tmdb.org/t/p/w154/').replace(/^ntc:/, 'https://ntcstudios.com.br/');
+        const logoSrc = logoKey ? `/channels/${logoKey}.webp` : remote;
+        const markHtml = `<span class="tv-mark" aria-hidden="true" style="--h:${((liveChannels.length + idx) * 47 + 248) % 360}">${logoSrc ? `<img src="${escapeHtml(logoSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.replaceWith(document.createTextNode('${escapeHtml(label)}'))">` : escapeHtml(label)}</span>`;
         btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b>${markHtml}<span>${escapeHtml(clean)}<small>${escapeHtml(genre)}</small></span>`;
         btn.onclick = () => playNTC([id, name, genre]);
         const starBtn = document.createElement('button');
@@ -3546,6 +3548,9 @@
     stopModalTrailer();
     const seq = state.detailsSeq = (state.detailsSeq || 0) + 1;
     playerLibrary(hlsUrl);
+    if (item && item.type === 'movie' && /^tt\d+/.test(String(item.id || ''))) {
+      try { prefetchStreams('movie', item.id, item, { fast: true }).catch(() => {}); } catch (e) {}
+    }
     state.currentItem = item;
     state.currentSeason = Number(customSeason || item.season || 1);
     state.currentEpisode = Number(customEp || item.episode || 1);
@@ -5083,7 +5088,7 @@
           return;
         }
         tryNextWorkingStream(stream);
-      }, 5500);
+      }, 3400);
     }
 
     if (stream.playType === 'torrent' && stream.proxyUrl) startTorrentTelemetry(stream.infoHash);
@@ -5360,7 +5365,7 @@
         if (state.currentStream === stream && !el.playerOverlay.classList.contains('hidden') && el.cloudVideo.currentTime < 0.2) {
           retrySourceOrNext();
         }
-      }, 9000);
+      }, 5000);
     };
     el.cloudVideo.onplay = () => {
       clearTimeout(autoPlayTestingTimer);
@@ -5380,7 +5385,7 @@
     };
 
     // Anti-Black-Screen Watchdog: verifies video frames actually decode and advance without premature skipping
-    const stallLimit = state.currentItem?.type === 'tv' ? 14000 : 9500;
+    const stallLimit = state.currentItem?.type === 'tv' ? 9000 : 5200;
     blackScreenWatchdogTimer = setTimeout(() => {
       if (state.currentStream !== stream || el.playerOverlay.classList.contains('hidden')) return;
       if (!el.cloudVideo.classList.contains('hidden')) {
