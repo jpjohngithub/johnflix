@@ -1750,7 +1750,7 @@
           if (!native) return fail();
           video.src = url;
         } else {
-        hls = new Hls({ backBufferLength: 20, liveSyncDurationCount: 3 });
+        hls = new Hls({ backBufferLength: 20, liveSyncDurationCount: 1, liveMaxLatencyDurationCount: 4, maxBufferLength: 8, startFragPrefetch: true, manifestLoadingTimeOut: 6000, fragLoadingTimeOut: 8000, enableWorker: true });
         hls.on(Hls.Events.ERROR, (_, data) => {
           if (stopped || !data.fatal) return;
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {

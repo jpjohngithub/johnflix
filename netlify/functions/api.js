@@ -575,11 +575,11 @@ function ntcProxyFetch(targetUrl, depth = 0) {
         resolve({ status: res.statusCode || 200, headers: res.headers, body, finalUrl: targetUrl });
         res.destroy();
       };
-      const cap = setTimeout(finish, 4500);
+      const cap = setTimeout(finish, 3000);
       res.on('data', (c) => {
         chunks.push(c);
         size += c.length;
-        if (isLiveTs && size >= 188 * 9000) { clearTimeout(cap); finish(); }
+        if (isLiveTs && size >= 188 * 4500) { clearTimeout(cap); finish(); }
       });
       res.on('end', () => { clearTimeout(cap); finish(); });
       res.on('error', () => { clearTimeout(cap); finish(); });
