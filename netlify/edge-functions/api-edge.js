@@ -1611,7 +1611,7 @@ export default async (request) => {
 
       const addonTasks = addonResultsState.map(async (entry) => {
         const { addon } = entry;
-        if (addon.id === 'tvdb_search') {
+        if (addon.id === 'tvdb_search' || addon.id === 'orangebyte') {
           entry.sourceStatus = 'unsupported';
           entry.sourceError = 'Addon de catálogo/metadados (sem streams).';
           entry.done = true;
