@@ -1462,6 +1462,72 @@
       finally { loadingCatalog = false; }
     }
     loadNTC();
+    async function playMpegts(src, name, token, fallback) {
+      if (!(window.MediaSource || window.ManagedMediaSource)) return false;
+      if (!window.mpegts) await playerLibrary('/vendor/mpegts.min.js?v=1');
+      if (token !== generation) return true;
+      if (!window.mpegts?.isSupported()) return false;
+      const video = document.createElement('video');
+      video.controls = video.playsInline = true;
+      video.setAttribute('aria-label', name);
+      screen.replaceChildren(video);
+      let player, stopped = false, retries = 0, timer;
+      const teardown = () => {
+        stopped = true;
+        clearTimeout(timer);
+        try { player?.pause(); player?.unload(); player?.detachMediaElement(); player?.destroy(); } catch {}
+        video.removeAttribute('src');
+        try { video.load(); } catch {}
+        stopLive = null;
+      };
+      stopLive = teardown;
+      const start = () => {
+        if (stopped) return;
+        try { player?.destroy(); } catch {}
+        player = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: src }, {
+          enableWorker: true,
+          enableStashBuffer: true,
+          stashInitialSize: 384,
+          liveBufferLatencyChasing: true,
+          liveBufferLatencyMaxLatency: 8,
+          liveBufferLatencyMinRemain: 1.5,
+          lazyLoadMaxDuration: 60,
+          autoCleanupSourceBuffer: true,
+          autoCleanupMaxBackwardDuration: 30,
+          autoCleanupMinBackwardDuration: 15
+        });
+        player.on(mpegts.Events.ERROR, () => {
+          if (stopped) return;
+          if (++retries > 3) { teardown(); fallback(); return; }
+          status.textContent = 'Reconectando…';
+          setTimeout(start, 600);
+        });
+        player.on(mpegts.Events.LOADING_COMPLETE, () => {
+          if (stopped) return;
+          status.textContent = 'Reconectando…';
+          setTimeout(start, 300);
+        });
+        player.attachMediaElement(video);
+        player.load();
+        video.muted = true;
+        const p = player.play();
+        if (p?.catch) p.catch(() => {});
+      };
+      video.onplaying = () => {
+        clearTimeout(timer);
+        retries = 0;
+        status.textContent = '● Ao vivo';
+        quality.textContent = video.videoHeight ? video.videoHeight + 'p' : '';
+      };
+      video.onwaiting = () => { status.textContent = 'Carregando…'; };
+      timer = setTimeout(() => {
+        if (stopped || video.readyState >= 2) return;
+        teardown();
+        fallback();
+      }, 12000);
+      start();
+      return true;
+    }
     async function playNTC(entry, attempt = 0) {
       const token = ++generation;
       stopLive?.();
@@ -1490,6 +1556,10 @@
         const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
         const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
         if (!stream) throw new Error();
+        if (attempt === 0) {
+          const ok = await playMpegts('/api/ntc-live?url=' + encodeURIComponent(stream.url), name, token, () => playNTC(entry, 1));
+          if (ok) return;
+        }
         const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(stream.url);
         playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), attempt >= 1);
       } catch {

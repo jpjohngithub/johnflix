@@ -7,6 +7,10 @@
   function = "tv-live"
 
 [[edge_functions]]
+  path = "/api/ntc-live"
+  function = "ntc-live"
+
+[[edge_functions]]
   path = "/api/proxy-stream"
   function = "stream-proxy"
 
