@@ -1352,14 +1352,9 @@
         <aside class="tv-browser" aria-label="Guia de canais">
           <div class="tv-guide-head"><h2>Guia de canais</h2><button>Ver atual</button></div>
           <label><svg width="19"  height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Buscar canal" placeholder="Buscar canal ou número"></label>
-          <div class="tv-access"><button aria-pressed="true">Ao vivo</button><button aria-pressed="false">Redes</button><button aria-pressed="false">NTC TV</button></div>
+          <div class="tv-access"><button aria-pressed="true">Ao vivo</button><button aria-pressed="false">Redes</button></div>
           <div class="tv-filters">${['Todos','Favoritos','Recentes'].map(cat=>`<button>${cat}</button>`).join('')}</div>
           <div class="tv-sort"><select aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>${[...new Set(liveChannels.map(c=>c[1]))].sort().map(x=>`<option>${x}</option>`).join('')}</select><button class="tv-locate">Ver atual</button><span aria-live="polite"></span></div>
-          <div class="ntc-panel" hidden>
-            <div class="ntc-tools"><select aria-label="Categoria NTC TV"><option value="">Todas as categorias</option></select><span role="status"></span></div>
-            <div class="ntc-list"></div>
-            <div class="ntc-pages"><button>Anterior</button><span></span><button>Próxima</button></div>
-          </div>
           <div class="tv-networks" hidden>
             ${networks.map(([net,items])=>`<details><summary>${net}<small>${items.length} opções</small></summary>
               ${items.map(([name,i,kind])=>`<button data-channel="${i}">${name}<small>${kind}</small></button>`).join('')}
@@ -1369,7 +1364,7 @@
           <div class="live-guide">${liveChannels.map(([name,genre],i)=>`<div class="tv-row">
             <button data-channel="${i}"><b>${String(i+1).padStart(2,'0')}</b>${mark(i)}<span>${escapeHtml(name)}<small>${genre}</small></span></button>
             <button class="tv-star">${star}</button>
-          </div>`).join('')}<p hidden></p></div>
+          </div>`).join('')}<div class="ntc-inline-list"></div><button class="ntc-more chip" hidden>Carregar mais canais</button><p hidden></p></div>
         </aside>
       </div></section>`;
     const find = selector => container.querySelector(selector);
@@ -1401,85 +1396,100 @@
     const access = [...container.querySelectorAll('.tv-access button')];
     const regional = find('.tv-networks');
     const groups = [...regional.querySelectorAll('details')];
-    const ntc = find('.ntc-panel');
-    const ntcCategory = find('.ntc-tools select');
-    const ntcList = find('.ntc-list');
-    const pages = ntc.querySelectorAll('.ntc-pages button');
-    let catalog, loadingCatalog, matches = [], page = 0, selectedNTC, generation = 0;
-    const size = 50;
-    function showPage() {
-      const start = page*size;
+    const ntcList = find('.ntc-inline-list');
+    const ntcMore = find('.ntc-more');
+    let catalog = [], loadingCatalog = false, matches = [], ntcLimit = 60, selectedNTC = null, generation = 0;
+    function renderNTC(reset = true) {
+      if (reset) ntcLimit = 60;
       ntcList.replaceChildren();
-      matches.slice(start,start+size).forEach(([id,name,genre],position)=>{
+      const slice = matches.slice(0, ntcLimit);
+      slice.forEach(([id, name, genre], idx) => {
+        const row = document.createElement('div');
+        row.className = 'tv-row ntc-row';
         const btn = document.createElement('button');
-        btn.textContent = name;
         btn.dataset.ntc = id;
-        btn.setAttribute('aria-pressed',String(id === selectedNTC?.[0]));
-        const detail = document.createElement('small');
-        detail.textContent = genre;
-        btn.append(detail);
-        btn.onclick = () => playNTC(matches[start+position]);
-        ntcList.append(btn);
+        btn.setAttribute('aria-pressed', String(selectedNTC?.[0] === id));
+        btn.innerHTML = `<b>${String(liveChannels.length + idx + 1).padStart(2, '0')}</b><span class="tv-badge">NTC</span><span>${escapeHtml(name)}<small>${escapeHtml(genre)}</small></span>`;
+        btn.onclick = () => playNTC([id, name, genre]);
+        const starBtn = document.createElement('button');
+        starBtn.className = 'tv-star';
+        starBtn.innerHTML = star;
+        const saved = favorites.has(name);
+        starBtn.setAttribute('aria-pressed', String(saved));
+        starBtn.title = (saved ? 'Remover dos favoritos • ' : 'Favoritar • ') + name;
+        starBtn.setAttribute('aria-label', starBtn.title);
+        starBtn.onclick = () => {
+          if (favorites.has(name)) favorites.delete(name); else favorites.add(name);
+          try { localStorage.setItem(key, JSON.stringify([...favorites])); } catch {}
+          filterGuide();
+        };
+        row.append(btn, starBtn);
+        ntcList.append(row);
       });
-      ntcList.scrollTop = 0;
-      find('.ntc-tools span').textContent = matches.length.toLocaleString('pt-BR') + ' itens';
-      find('.ntc-pages span').textContent = matches.length ? (page+1)+' / '+Math.ceil(matches.length/size) : 'Sem resultados';
-      pages[0].disabled = !page;
-      pages[1].disabled = start + size >= matches.length;
+      ntcMore.hidden = matches.length <= ntcLimit;
+      if (!ntcMore.hidden) ntcMore.textContent = `Carregar mais (${(matches.length - ntcLimit).toLocaleString('pt-BR')} restantes)`;
     }
-    pages.forEach((btn,i)=>btn.onclick=()=>{page+=i?1:-1; showPage();});
-    function filterNTC() {
-      if (!catalog) return;
-      const words = normalize(query.value).trim().replace(/case tv/g,'caze tv').replace(/cazetv/g,'caze tv').split(/\s+/);
-      matches = catalog.filter(([,name,genre]) => (!ntcCategory.value || genre === ntcCategory.value) &&
-        words.every(word=>normalize(name+' '+genre).includes(word)));
-      page = 0;
-      showPage();
+    ntcMore.onclick = () => { ntcLimit += 60; renderNTC(false); };
+    function filterNTC(term) {
+      if (!catalog.length) { matches = []; ntcList.replaceChildren(); ntcMore.hidden = true; return 0; }
+      matches = catalog.filter(([, name, genre]) =>
+        (!genreSelect.value || genre === genreSelect.value) &&
+        (category === 'Todos' || (category === 'Recentes' ? recent.includes(name) : favorites.has(name))) &&
+        (!term || normalize(name + ' ' + genre).includes(term))
+      );
+      renderNTC(true);
+      return matches.length;
     }
-    ntcCategory.onchange = filterNTC;
     async function loadNTC() {
-      if (catalog) return filterNTC();
-      if (loadingCatalog) return;
+      if (catalog.length || loadingCatalog) return;
       loadingCatalog = true;
-      find('.ntc-tools span').textContent = 'Carregando…';
       try {
         const r = await fetch('/ntc-tv.json?v=1');
         if (!r.ok) throw new Error();
         catalog = await r.json();
-        [...new Set(catalog.map(c=>c[2]))].sort((a,b)=>a.localeCompare(b,'pt-BR')).forEach(g=>ntcCategory.add(new Option(g,g)));
-        filterNTC();
-      } catch { find('.ntc-tools span').textContent = 'Reabra o NTC TV'; }
+        const existing = new Set([...genreSelect.options].map(o => o.value));
+        [...new Set(catalog.map(c => c[2]))].sort((a, b) => a.localeCompare(b, 'pt-BR')).forEach(g => {
+          if (!existing.has(g)) genreSelect.add(new Option(g, g));
+        });
+        filterGuide();
+      } catch {}
       finally { loadingCatalog = false; }
     }
-    async function playNTC(entry) {
+    loadNTC();
+    async function playNTC(entry, attempt = 0) {
       const token = ++generation;
       stopLive?.();
       selectedNTC = entry;
-      const [id,name] = entry;
+      const [id, name] = entry;
       screen.replaceChildren();
       failure.hidden = true;
       retry.hidden = true;
-      retry.onclick = () => playNTC(entry);
+      retry.onclick = () => playNTC(entry, 0);
       quality.textContent = '';
       variation.hidden = true;
-      find('.live-info .tv-star').hidden = true;
+      find('.live-info .tv-star').hidden = false;
       find('.live-info strong').textContent = name;
       find('.tv-identity').textContent = 'NTC';
-      status.textContent = 'Conectando…';
-      buttons.forEach(btn=>btn.setAttribute('aria-pressed','false'));
-      ntcList.querySelectorAll('button').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.ntc === id)));
+      status.textContent = attempt ? 'Tentando servidor alternativo…' : 'Conectando…';
+      buttons.forEach(btn => btn.setAttribute('aria-pressed', 'false'));
+      ntcList.querySelectorAll('button[data-ntc]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.ntc === id)));
       const abort = new AbortController();
-      stopLive = () => {abort.abort();stopLive = null;};
+      stopLive = () => { abort.abort(); stopLive = null; };
       try {
-        const r = await fetch('https://ntcstudios.com.br/ntctv/stream/tv/'+encodeURIComponent(id)+'.json',
-          {signal:AbortSignal.any([abort.signal,AbortSignal.timeout(8500)])});
-        const {streams} = await r.json();
+        const apiUrl = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
+        const r = await fetch(attempt ? '/api/proxy?url=' + encodeURIComponent(apiUrl) : apiUrl,
+          { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]) });
+        const { streams } = await r.json();
         if (token !== generation || abort.signal.aborted) return;
-        const stream = streams.find(x=>/^https:\/\/ntcstudios\.com\.br\/.*\.m3u8(?:[?#]|$)/i.test(x.url));
+        const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
+        const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
         if (!stream) throw new Error();
-        playVideo(stream.url,name,false,0,()=>playNTC(entry),true);
+        const needsProxy = attempt > 0 || /^http:\/\//i.test(stream.url);
+        const playUrl = needsProxy ? '/api/proxy?url=' + encodeURIComponent(stream.url) : stream.url;
+        playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), attempt >= 1);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
+        if (attempt < 1) return playNTC(entry, 1);
         status.textContent = 'Sinal indisponível';
         failure.hidden = false;
         retry.hidden = false;
@@ -1487,12 +1497,12 @@
     }
     function displayAccess(value) {
       const mode = Number(value);
-      ntc.hidden = mode !== 2;
       regional.hidden = mode !== 1;
       guide.hidden = find('.tv-sort').hidden = find('.tv-filters').hidden = mode !== 0;
-      access.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i === mode)));
-      query.placeholder = ['Buscar canal ou número','Buscar rede ou emissora','Buscar no NTC TV'][mode];
-      if (mode === 2) loadNTC();
+      access.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === mode)));
+      query.placeholder = ['Buscar canal ou número', 'Buscar rede ou emissora'][mode];
+      find('.tv-locate').hidden = mode !== 0;
+      if (mode === 1) query.focus();
     }
     access.forEach((btn,i)=>btn.onclick=()=>{
       query.value = '';
@@ -1549,7 +1559,6 @@
       reveal(next);
     });
     function filterGuide() {
-      if (!ntc.hidden) return filterNTC();
       const term = normalize(query.value.trim()).replace(/^ca[sz]e\s*tv$/, 'cazetv');
       groups.forEach((group,i) => {
         const [net,items] = networks[i];
@@ -1574,11 +1583,13 @@
       });
       syncStar(find('.live-info .tv-star'),current);
       tabs.forEach(tab=>tab.setAttribute('aria-pressed',String(tab.textContent===category)));
+      const ntcCount = filterNTC(term);
+      const totalCount = count + ntcCount;
       const empty = find('.live-guide p');
       visible = rows.map((row,i) => i).filter(i => !rows[i].hidden).sort((a,b) => rows[a].style.order - rows[b].style.order);
       steps.forEach(btn => btn.disabled = !count || (count === 1 && visible[0] === current));
-      find('.tv-sort span').textContent = count + (count === 1 ? ' canal' : ' canais');
-      empty.hidden = count > 0;
+      find('.tv-sort span').textContent = totalCount.toLocaleString('pt-BR') + (totalCount === 1 ? ' canal' : ' canais');
+      empty.hidden = totalCount > 0;
       empty.textContent = category === 'Favoritos' && !favorites.size ? 'Toque na estrela para salvar seus canais.' : 'Nenhum canal encontrado.';
     }
     tabs.forEach(tab=>tab.onclick = () => {
@@ -1589,7 +1600,7 @@
     });
     query.oninput = () => {
       const text = normalize(query.value.trim());
-      if (ntc.hidden && text.length >= 3 && regional.hidden && networks.some(([net])=>normalize(net) === text)) displayAccess(true);
+      if (text.length >= 3 && regional.hidden && networks.some(([net])=>normalize(net) === text)) displayAccess(true);
       filterGuide();
       guide.scrollTop = regional.scrollTop = 0;
     };
