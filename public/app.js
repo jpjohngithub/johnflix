@@ -361,7 +361,7 @@
         const s = parseInt(urlParams.get('s'), 10) || 1;
         const e = parseInt(urlParams.get('e'), 10) || 1;
         const type = urlParams.get('type') || (openId.startsWith('tv:') ? 'tv' : (s > 1 || e > 1) ? 'series' : 'movie');
-        openItemDetails({ id: openId, type, name: urlParams.get('title') || 'Vídeo Compartilhado' }, true, null, s, e);
+        openItemDetails({ id: openId, type, year: urlParams.get('year'), name: urlParams.get('title') || 'Vídeo Compartilhado' }, true, null, s, e);
       }, 300);
     }
   }
@@ -3282,7 +3282,9 @@
       : `/api/streams/${type}/${encodeURIComponent(targetId)}${querySuffix}`;
 
     const cacheEntry = { promise: null, exp: Date.now() + 25000, settled: false };
-    const promise = fetch(url, { signal: AbortSignal.timeout(fast ? 9000 : 22000), cache: 'no-store' })
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), fast ? 9000 : 22000);
+    const promise = fetch(url, { signal: request.signal, cache: 'no-store' })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -3303,9 +3305,9 @@
         throw err;
       });
 
-    cacheEntry.promise = promise;
+    cacheEntry.promise = promise.finally(() => clearTimeout(timeout));
     clientStreamsCache.set(key, cacheEntry);
-    return promise;
+    return cacheEntry.promise;
   }
 
   function normalizeSearchStr(str) {
@@ -3930,7 +3932,7 @@
       if (currentLoadTargetId !== targetId || seq !== state.loadSeq) return;
       el.streamsLoading.classList.add('hidden');
 
-      state.currentStreams = (data.streams || []).filter((s) => isStreamRelevant(s, item));
+      state.currentStreams = selectTitleSources(data.streams || [], item);
       el.streamCounter.textContent = state.currentStreams.length;
 
       if (state.activeAddonFilter !== 'all') {
@@ -3964,7 +3966,7 @@
           .then((fullData) => {
             if (currentLoadTargetId !== targetId || seq !== state.loadSeq || !fullData) return;
             const merged = mergeStreamsPayload({ servers: data.servers || [], streams: state.currentStreams }, fullData);
-            state.currentStreams = (merged.streams || []).filter((s) => isStreamRelevant(s, item));
+            state.currentStreams = selectTitleSources(merged.streams || [], item);
             el.streamCounter.textContent = state.currentStreams.length;
 
             if (state.activeAddonFilter !== 'all') {
@@ -4657,31 +4659,26 @@
 
   async function sendPlayToPairedTv() {
     const code = (el.tvPairCodeInput?.value || '').trim().replace(/[^0-9]/g, '');
-    if (!code || code.length < 4) {
+    if (code.length !== 6) {
       showToast('Digite o código de 6 dígitos exibido na TV.');
       return;
     }
     localStorage.setItem('johnflix_saved_tv_code', code);
     const item = state.currentItem;
-    const stream = state.currentStream || state.currentStreams?.[0] || {
-      directUrl: el.cloudVideo ? (el.cloudVideo.currentSrc || el.cloudVideo.src) : '',
-      serverLabel: item ? item.name : 'JohnFlix'
-    };
-    if (!item && !stream) {
-      showToast('Nenhum filme ou canal selecionado para transmitir.');
+    if (!item || !/^tt\d+$/.test(item.id)) {
+      showToast('Selecione um filme ou uma série do catálogo.');
       return;
     }
     try {
-      showToast('Conectando e transmitindo para a TV...');
-      const res = await fetch('/api/tv-sync', {
+      const res = await fetch('/.netlify/functions/tv-pair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          code,
-          action: 'play',
-          item,
-          stream,
-          time: el.cloudVideo ? (el.cloudVideo.currentTime || 0) : 0
+          code, action: 'play',
+          item: { id: item.id, type: item.type, name: item.name || item.title,
+            year: parseInt(item.year || item.releaseInfo, 10),
+            season: state.currentSeason, episode: state.currentEpisode,
+            savedTime: el.cloudVideo?.currentTime || 0 }
         })
       });
       const data = await res.json();
@@ -4709,30 +4706,30 @@
     if (el.tvLeanbackBanner) el.tvLeanbackBanner.classList.remove('hidden');
 
     if (tvSyncPollInterval) clearInterval(tvSyncPollInterval);
-    tvSyncPollInterval = setInterval(async () => {
+    const receiver = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
+    let busy = false;
+    const poll = async () => {
+      if (busy) return;
+      busy = true;
       try {
-        const res = await fetch(`/api/tv-sync?code=${code}&role=tv`);
+        const res = await fetch('/.netlify/functions/tv-pair', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({code, action:'poll', receiver})
+        });
         const data = await res.json();
-        if (data && data.commands && data.commands.length > 0) {
-          for (const cmd of data.commands) {
-            if (cmd.action === 'play') {
-              if (cmd.item) openDetails(cmd.item);
-              if (cmd.stream) {
-                setTimeout(() => {
-                  launchCloudPlayer(cmd.stream, false);
-                  if (cmd.time && el.cloudVideo) {
-                    try { el.cloudVideo.currentTime = cmd.time; } catch (_) {}
-                  }
-                }, 400);
-              }
-              showToast('Comando recebido do celular! 📺');
-            } else if (cmd.action === 'pause' && el.cloudVideo) {
-              el.cloudVideo.pause();
-            }
-          }
+        if (tvSyncPollInterval !== timer) return;
+        if (data.collision) {
+          sessionStorage.removeItem('johnflix_tv_code');
+          initTvLeanbackMode();
+          return;
         }
-      } catch (_) {}
-    }, 2000);
+        const item = data.command?.item;
+        if (item) openItemDetails(item, true, null, item.season, item.episode);
+      } catch { /* A transient network failure is retried on the next poll. */ }
+      finally { busy = false; }
+    };
+    const timer = tvSyncPollInterval = setInterval(poll, 2500);
+    poll();
   }
 
   function exitTvLeanbackMode() {
@@ -4786,7 +4783,7 @@
       } catch (_) {}
     }
 
-    showToast('Abra johnflix.netlify.app/?tv=1 na sua TV para usar o código.');
+    showToast('Abra ' + location.host + '/?tv=1 na sua TV para usar o código.');
   }
 
   function openDirectTvLink() {
@@ -4794,6 +4791,9 @@
     const url = new URL(window.location.origin);
     if (item && item.id) {
       url.searchParams.set('open', item.id);
+      url.searchParams.set('type', item.type);
+      url.searchParams.set('title', item.name || item.title || '');
+      if (item.year) url.searchParams.set('year', item.year);
       if (state.currentSeason) url.searchParams.set('s', state.currentSeason);
       if (state.currentEpisode) url.searchParams.set('e', state.currentEpisode);
     }
@@ -4907,6 +4907,29 @@
       .filter((w) => w.length >= 3 && !['the','and','filme','movie','series','temporada','season','dublado','legendado','dual','audio','complete','bluray','webrip','h264','1080p','720p','2160p','x265','4k','full','uhd','original','ingles','english','web','dl','hevc','aac','ddp','repack','remux'].includes(w));
   }
 
+  function selectTitleSources(streams, item) {
+    const verified = streams.filter(s => isStreamRelevant(s, item));
+    if (item?.type !== 'movie') return verified;
+    // Some original Mico-Leão entries contain quality only. Recover the exact file,
+    // never a different torrent or an arbitrary first file from a multi-file release.
+    const files = new Map();
+    for (const s of verified) {
+      if (!s.infoHash || !Number.isInteger(s.fileIdx) || s.addonId === 'micoleao') continue;
+      const previous = files.get(s.infoHash);
+      if (previous === null || (previous && previous.fileIdx !== s.fileIdx)) files.set(s.infoHash, null);
+      else files.set(s.infoHash, s);
+    }
+    for (const s of streams) {
+      if (s?.addonId !== 'micoleao' || !s.infoHash || s.fileIdx != null || s.directUrl || s.proxyUrl) continue;
+      const peer = files.get(s.infoHash);
+      if (!peer || !/^(?:dublado|legendado|dual|nacional)\b/i.test(s.rawTitle || '')) continue;
+      const source = { ...s, fileIdx: peer.fileIdx, releaseTitle: peer.releaseTitle,
+        rawTitle: peer.rawTitle + ' • ' + s.rawTitle };
+      if (isStreamRelevant(source, item)) verified.push(source);
+    }
+    return verified;
+  }
+
   function isStreamRelevant(stream, item) {
     if (!stream) return false;
     if (item?.type === 'tv') return true;
@@ -4943,8 +4966,16 @@
       });
       const fileMatch = item.type === 'series' && matches(filename)
         && /\b(?:[st]\d+ ?ep?\d+|\d+x\d+)\b/.test(filename);
-      if (!scoped && !matches(first) && !fileMatch) return false;
-      const episodeText = [title, stream.releaseTitle].join(' ').replace(/_/g, ' ');
+      const releaseYear = parseInt(item.year || item.releaseInfo || meta.year, 10);
+      const movieName = item.type === 'movie' && Number.isFinite(releaseYear)
+        && [first, filename].find(text => aliases.some(a => text.startsWith(a + ' ')
+          && /^(?:(?:part one|parte um|parte 1|part 1|extended|remastered|directors cut) )?(?:19|20)\d{2}\b/.test(text.slice(a.length + 1))
+          && text.slice(a.length + 1).match(/\b(?:19|20)\d{2}\b/)?.[0] === String(releaseYear)));
+      if (!scoped && !matches(first) && !fileMatch && !movieName) return false;
+      // In a season pack the selected file identifies the episode, the folder lists a range.
+      const pack = fileMatch && Number.isInteger(stream.fileIdx)
+        && /(?:[st]\d+[ ._-]*ep?|\d+x)\d+\s*[-–]\s*(?:e|ep)?\d+/i.test(title);
+      const episodeText = [pack ? '' : title, stream.releaseTitle].join(' ').replace(/_/g, ' ');
       const episodes = [...episodeText.matchAll(/\b(?:[st]\s*(\d{1,3})[\s._:-]*ep?\s*(\d{1,4})|(\d{1,3})x(\d{1,4}))\b/gi)];
       if (item.type === 'series') {
         if ((!scoped && !episodes.length) || episodes.some(m => Number(m[1] || m[3]) !== Number(state.currentSeason)
@@ -4959,7 +4990,7 @@
           || title.match(/[\u2022\n]\s*\(?(19\d\d|20\d\d)\)?(?:\s|$)/);
         if (Number.isFinite(year)) {
           if (release && Number(release[1]) !== year) return false;
-          if (!scoped && !release && imdb && !sourceIds.includes(imdb)) return false;
+          if (!scoped && !movieName && !release && imdb && !sourceIds.includes(imdb)) return false;
         }
       }
     }
@@ -4982,6 +5013,8 @@
 
   function isStreamPlayableNow(s) {
     if (!s || !isStreamRelevant(s, state.currentItem)) return false;
+    if (s.playType === 'torrent' && !s.proxyUrl) return false;
+    if (s.isHevcOrMkv && (!clientSupportsHevc || /\.mkv\b/i.test(s.releaseTitle || ''))) return false;
     return ['direct', 'hls', 'torrent'].includes(s.playType);
   }
 
@@ -5000,7 +5033,7 @@
           return m ? Math.abs(parseInt(m[1], 10) - itemYear) <= 1 : false;
         })
       : [];
-    const pool = yearMatched.length ? yearMatched : relevant;
+    const pool = yearMatched.length ? [...new Set([...yearMatched, ...relevant])] : relevant;
 
     // 2. Se for Apple/iOS ou dispositivo sem decodificador HEVC, prioriza streams nativos H.264/MP4/HLS (sem MKV)
     const compatible = (isApple || !clientSupportsHevc)
@@ -5192,6 +5225,9 @@
     el.playerLoaderSub.textContent = stream.serverLabel;
     if (el.playerLoaderSwitchBtn) el.playerLoaderSwitchBtn.classList.add('hidden');
 
+    const isApple = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const slowStart = isSmartTv || document.body.classList.contains('smart-tv-mode')
+      || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || /^(slow-)?2g|3g/.test(navigator.connection?.effectiveType || '');
     if (state.autoPlayTesting) {
       clearTimeout(autoPlayTestingTimer);
       autoPlayTestingTimer = setTimeout(() => {
@@ -5202,7 +5238,7 @@
           return;
         }
         tryNextWorkingStream(stream);
-      }, 3400);
+      }, slowStart ? 8000 : 3400);
     }
 
     if (stream.playType === 'torrent' && stream.proxyUrl) startTorrentTelemetry(stream.infoHash);
@@ -5479,7 +5515,7 @@
         if (state.currentStream === stream && !el.playerOverlay.classList.contains('hidden') && el.cloudVideo.currentTime < 0.2) {
           retrySourceOrNext();
         }
-      }, 5000);
+      }, slowStart ? 11000 : 5000);
     };
     el.cloudVideo.onplay = () => {
       clearTimeout(autoPlayTestingTimer);
@@ -5499,7 +5535,7 @@
     };
 
     // Anti-Black-Screen Watchdog: verifies video frames actually decode and advance without premature skipping
-    const stallLimit = state.currentItem?.type === 'tv' ? 9000 : 5200;
+    const stallLimit = slowStart ? 12000 : state.currentItem?.type === 'tv' ? 9000 : 5200;
     blackScreenWatchdogTimer = setTimeout(() => {
       if (state.currentStream !== stream || el.playerOverlay.classList.contains('hidden')) return;
       if (!el.cloudVideo.classList.contains('hidden')) {
@@ -5542,7 +5578,6 @@
         .catch(() => {});
     }
 
-    const isApple = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     el.cloudVideo.setAttribute('playsinline', '');
     el.cloudVideo.setAttribute('webkit-playsinline', '');
     el.cloudVideo.muted = false;
@@ -5869,7 +5904,7 @@
       currentLoadTargetId = nextEp.id;
       const data = await prefetchStreams('series', nextEp.id);
       if (state.currentItem !== item || state.loadSeq !== seq) return;
-      state.currentStreams = (data.streams || []).filter((s) => isStreamRelevant(s, item));
+      state.currentStreams = selectTitleSources(data.streams || [], item);
       if (state.currentStreams.length > 0) {
         launchCloudPlayer(pickBestPlayableStream(state.currentStreams));
       } else {
