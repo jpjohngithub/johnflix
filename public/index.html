@@ -319,6 +319,17 @@
   </div>
 
   <!-- TV Leanback Banner (Active when in TV Mode) -->
+  <div class="pair-dialog hidden" id="castModal" role="dialog" aria-modal="true" aria-labelledby="pairHeading">
+    <section>
+      <button class="btn btn-glass btn-sm" id="closeCastModalBtn" aria-label="Fechar">×</button>
+      <h3 id="pairHeading">Transmitir para TV</h3>
+      <p id="castModalSub"></p>
+      <label for="tvPairCodeInput">Código de TV</label>
+      <input id="tvPairCodeInput" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
+      <button class="btn btn-primary" id="btnSendToPairedTv">Transmitir</button>
+      <button class="btn btn-glass" id="castOpenDirectLinkBtn">Copiar link do título</button>
+    </section>
+  </div>
   <div class="tv-leanback-banner hidden" id="tvLeanbackBanner">
     <div class="tv-banner-left">
       <span class="tv-badge">Modo TV</span>
@@ -348,6 +359,7 @@
         <div class="torrent-telemetry hidden" id="torrentTelemetry">
           <span id="telemetryPeers">0 peers</span> • <span id="telemetrySpeed">0 KB/s</span>
         </div>
+        <button class="btn btn-glass btn-sm" id="playerCastBtn" aria-label="Transmitir para TV" title="Transmitir para TV"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9V5h18v14h-7M2 12a10 10 0 0 1 10 10M2 16a6 6 0 0 1 6 6M2 20a2 2 0 0 1 2 2"/></svg><span>Transmitir</span></button>
         <button class="btn btn-glass btn-sm" id="switchServerBtn" title="Servidores e fontes" aria-label="Fontes" aria-controls="playerServerDrawer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-server"/></svg><span>Fontes</span></button>
         <button class="btn btn-glass btn-sm" id="playerFullscreenBtn" aria-label="Tela cheia" title="Tela cheia"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-expand"/></svg></button>
       </div>

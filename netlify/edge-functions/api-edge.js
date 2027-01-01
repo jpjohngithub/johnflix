@@ -1505,8 +1505,8 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const fullCacheKey = `streams:v34:full:${type}:${decodedId}`;
-      const fastCacheKey = `streams:v34:fast:${type}:${decodedId}`;
+      const fullCacheKey = `streams:v35:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:v35:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
       const cachedFull = getEdgeCache(fullCacheKey);
@@ -1548,7 +1548,7 @@ export default async (request) => {
 
       const addonTasks = addonResultsState.map(async (entry) => {
         const { addon } = entry;
-        if (addon.id === 'tvdb_search') {
+        if (addon.id === 'tvdb_search' || addon.id === 'orangebyte') {
           entry.sourceStatus = 'unsupported';
           entry.sourceError = 'Addon de catálogo/metadados (sem streams).';
           entry.done = true;
@@ -1583,8 +1583,8 @@ export default async (request) => {
               if (Array.isArray(tbData?.streams)) {
                 streams = tbData.streams.slice(0, 35).map(s => ({
                   ...s,
-                  name: 'Magneto',
-                  title: (s.title || '').replace(/^Torrentio/i, 'Magneto')
+                  name: 'Torrentio BR (alternativa via Magneto)',
+                  title: s.title
                 }));
               }
             } catch (_) {}
@@ -1624,7 +1624,7 @@ export default async (request) => {
         try {
           const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
           entry.rawStreams = Array.isArray(data?.streams) ? data.streams : [];
-          if (entry.rawStreams.length === 0 && (addon.id === 'pleiades' || addon.id === 'plaviohd' || addon.id === 'fenixflix' || addon.id === 'debridbr' || addon.id === 'ehtudo') && type !== 'tv') {
+          if (entry.rawStreams.length === 0 && (addon.id === 'froststream' || addon.id === 'pleiades' || addon.id === 'plaviohd' || addon.id === 'fenixflix' || addon.id === 'debridbr' || addon.id === 'ehtudo') && type !== 'tv') {
             const tmdbId = await tmdbPromise;
             if (tmdbId) {
               const tmdbTarget = type === 'series' ? `tmdb:${tmdbId}:${epSeason}:${epNumber}` : `tmdb:${tmdbId}`;

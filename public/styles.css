@@ -702,3 +702,13 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .ntc-pages button{background:#ffffff0e;padding:9px 13px;border-radius:12px;font-size:13px}
 .ntc-pages button:disabled{opacity:.4}
 @media(max-width:900px){.ntc-panel{height:max(300px,calc(100dvh - var(--nav) - min(56.25vw,37dvh) - 247px))}}
+
+.pair-dialog{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#070610c9;z-index:150;pointer-events:auto}
+.pair-dialog section{width:min(100%,390px);max-height:92dvh;overflow:auto;background:#191822;color:white;padding:24px;border:1px solid var(--line);border-radius:20px}
+.pair-dialog h3{line-height:36px}
+.pair-dialog p{margin:14px 0 20px;color:var(--text-muted);overflow-wrap:anywhere}
+#closeCastModalBtn{float:right;font-size:22px}
+.pair-dialog input,.pair-dialog .btn:not(#closeCastModalBtn){width:100%;margin-top:10px}
+.pair-dialog input{font-size:24px;letter-spacing:.3em;text-align:center;padding:10px}
+.player-open .tv-leanback-banner{display:none}
+.tv-pair-display{font-size:22px;letter-spacing:.06em}

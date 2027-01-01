@@ -632,7 +632,7 @@
     }
 
     // Cast & Smart TV (1-click direct YouTube-style cast)
-    if (el.playerCastBtn) el.playerCastBtn.addEventListener('click', handleUniversalDirectCast);
+    if (el.playerCastBtn) el.playerCastBtn.addEventListener('click', openCastModal);
     if (el.modalCastBtn) el.modalCastBtn.addEventListener('click', handleUniversalDirectCast);
     if (el.closeCastModalBtn) el.closeCastModalBtn.addEventListener('click', closeCastModal);
     if (el.castModal) {
@@ -4069,7 +4069,15 @@
       controls.appendChild(select);
       return select;
     };
-    const server = drawer && filter('addonId', 'Todos os servidores', new Map(streams.map((s) => [s.addonId, s.addonName || s.addonId])));
+    const options = new Map();
+    for (const srv of state.servers || []) {
+      const count = streams.filter(s => s.addonId === srv.addonId).length;
+      const label = count || (srv.addonId === 'orangebyte' ? 'catálogo'
+        : srv.addonId === 'bestcine' ? 'requer login' : srv.status === 'loading' ? 'consultando' : 'alternativas');
+      if (srv.addonId !== 'tvdb_search') options.set(srv.addonId, srv.addonName + ' (' + label + ')');
+    }
+    for (const s of streams) if (!options.has(s.addonId)) options.set(s.addonId, s.addonName || s.addonId);
+    const server = drawer && filter('addonId', 'Todos os servidores', options);
     const quality = filter('quality', 'Qualidade', new Map(streams.map((s) => [s.quality, s.quality])));
     const audio = filter('audio', 'Áudio', new Map(streams.map((s) => [s.audio, s.audio])));
     const status = document.createElement('small');
@@ -4077,14 +4085,27 @@
     controls.appendChild(status);
     function draw() {
       const addon = drawer ? server.value : state.activeAddonFilter;
-      const results = streams.filter((s) =>
-        (!addon || addon === 'all' || s.addonId === addon) &&
+      const alternative = addon && addon !== 'all' && !streams.some(s => s.addonId === addon);
+      const results = streams.filter(s =>
+        (!addon || addon === 'all' || alternative || s.addonId === addon) &&
         (!quality.value || quality.value === s.quality) && (!audio.value || audio.value === s.audio));
+      if (alternative) {
+        const priority = s => {
+          if (addon === 'cinetorrent' || addon === 'magneto') return Number(s.playType === 'torrent') + Number(s.isDub);
+          if (addon === 'froststream' || addon === 'bestcine') return s.is4k ? 3 : /1080/.test(s.quality) ? 2 : 0;
+          return Number(s.playType !== 'torrent') + Number(s.isDub);
+        };
+        results.sort((a,b) => priority(b) - priority(a));
+      }
       const active = state.currentStream;
       const selected = drawer && active && results.find((s) => s === active ||
         (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
-      if (drawer) results.sort((a, b) => Number(b === selected) - Number(a === selected) || Number(isStreamPlayableNow(b)) - Number(isStreamPlayableNow(a)));
+      if (drawer) results.sort((a, b) => Number(b === selected) - Number(a === selected) || (alternative ? 0 : Number(isStreamPlayableNow(b)) - Number(isStreamPlayableNow(a))));
       status.textContent = `${results.length} ${results.length === 1 ? 'fonte' : 'fontes'}`;
+      if (alternative) {
+        const reason = addon === 'orangebyte' ? 'Apenas catálogo.' : addon === 'bestcine' ? 'Login necessário.' : 'Sem fonte própria para este título.';
+        status.textContent = reason + ' Alternativas de outros servidores (' + results.length + ')';
+      }
       list.replaceChildren();
       list.scrollTop = 0;
       list.onscroll = null;
@@ -4105,7 +4126,7 @@
           const current = s === selected;
           const b = document.createElement('button');
           b.className = `source-row ${drawer ? 'drawer-stream-row' : 'stream-item'}${current ? ' active' : ''}`;
-          const tags = [s.quality, s.audio, s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && `${s.seeds} seeds`, s.playType === 'torrent' && 'P2P'].filter(Boolean);
+          const tags = [alternative && s.addonName, s.quality, s.audio, s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && `${s.seeds} seeds`, s.playType === 'torrent' && 'P2P'].filter(Boolean);
           b.innerHTML = `<span class="stream-dot"></span><span class="stream-main">
             <strong class="stream-server-name">${escapeHtml(s.serverLabel || s.addonName)}</strong>
             ${s.releaseTitle && s.releaseTitle !== s.serverLabel ? `<small>${escapeHtml(s.releaseTitle)}</small>` : ''}
@@ -4643,6 +4664,8 @@
     if (item && el.castModalSub) {
       el.castModalSub.textContent = `Transmitir "${item.name || item.title || 'Título'}" para sua Smart TV ou Chromecast.`;
     }
+    el.castModalSub.textContent = 'Abra ' + location.host + '/?tv=1 na TV e digite o código exibido.';
+    el.tvPairCodeInput.focus();
     const savedCode = localStorage.getItem('johnflix_saved_tv_code');
     if (savedCode && el.tvPairCodeInput && !el.tvPairCodeInput.value) {
       el.tvPairCodeInput.value = savedCode;

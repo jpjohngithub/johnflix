@@ -832,8 +832,8 @@ exports.handler = async (event) => {
               if (Array.isArray(tbData?.streams)) {
                 rawStreams = tbData.streams.slice(0, 35).map(s => ({
                   ...s,
-                  name: 'Magneto',
-                  title: (s.title || '').replace(/^Torrentio/i, 'Magneto')
+                  name: 'Torrentio BR (alternativa via Magneto)',
+                  title: s.title
                 }));
               }
             } catch (_) {}
