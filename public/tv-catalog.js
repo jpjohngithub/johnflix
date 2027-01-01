@@ -1,4 +1,4 @@
-const johnflixTV = [
+globalThis.johnflixTV = [
   [
     "SBT Interior",
     "Abertos",
@@ -60,4 +60,4 @@ const johnflixTV = [
     ""
   ]
 ];
-if (typeof module !== "undefined") module.exports = johnflixTV;
+if (typeof module !== "undefined") module.exports = globalThis.johnflixTV;
