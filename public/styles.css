@@ -726,3 +726,12 @@ dialog{margin:auto;padding:0;background:#0b0c10}
 .source-shortcuts span{display:block;color:#bcb6ce;font-size:11px;margin-top:4px}
 
 @media(max-height:560px){.player-drawer .source-shortcuts{display:flex;flex-wrap:nowrap;overflow-x:auto}.player-drawer .source-shortcuts button{flex:0 0 auto}.player-drawer .source-tools{margin:4px 0}}
+
+.source-tools .source-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));max-height:clamp(126px,26dvh,240px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8864cb #171521;padding:2px 5px 3px 2px;gap:6px}
+.source-shortcuts button{font-weight:600;min-height:54px;overflow-wrap:anywhere;line-height:1.25}
+.source-shortcuts button span{font-weight:400}
+.source-shortcuts button[aria-pressed=true]{box-shadow:inset 3px 0 #af81ff}
+.source-shortcuts button:focus-visible{outline:2px solid #ccb3ff}
+.player-drawer .source-tools{flex:none}
+@media(max-width:450px){.source-tools .source-shortcuts{grid-template-columns:1fr 1fr}.source-shortcuts button{padding:7px 8px;font-size:12px}}
+@media(max-height:540px){.player-drawer .source-tools .source-shortcuts{max-height:70px;grid-template-columns:1fr 1fr}.player-drawer .source-tools{gap:4px}}

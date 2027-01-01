@@ -3957,9 +3957,13 @@
     const seq = state.loadSeq = (state.loadSeq || 0) + 1;
     state.currentStreams = [];
     state.currentStream = null;
+    state.activeAddonFilter = 'all';
+    state.servers = (state.addons || []).map(a => ({addonId:a.id, addonName:a.name, status:'loading'}));
     el.streamAddonTabs.replaceChildren();
     $('streamTools').replaceChildren();
     $('drawerTools').replaceChildren();
+    delete $('drawerTools').dataset.provider;
+    el.playerDrawerList.replaceChildren();
     state.pendingAutoPlay = autoPlayFirst;
     el.streamsLoading.classList.remove('hidden');
     el.streamsList.innerHTML = '';
@@ -4026,6 +4030,10 @@
       if (data?.hasPending) {
         const fastCount = state.currentStreams.length;
         Promise.resolve(prefetchStreams(type, targetId, item, { fast: false }))
+          .catch(error => {
+            if (currentLoadTargetId !== targetId || seq !== state.loadSeq) throw error;
+            return prefetchStreams(type, targetId, item, {fast:false});
+          })
           .then((fullData) => {
             if (currentLoadTargetId !== targetId || seq !== state.loadSeq || !fullData) return;
             const merged = mergeStreamsPayload({ servers: data.servers || [], streams: state.currentStreams }, fullData);
@@ -4063,6 +4071,9 @@
           })
           .catch(() => {
             if (currentLoadTargetId !== targetId || state.loadSeq !== seq) return;
+            state.servers = (state.servers || []).map(s => s.status === 'loading' ? {...s,status:'timeout'} : s);
+            renderStreamsList();
+            renderPlayerDrawer();
             const isCurrentlyPlaying = el.cloudVideo && !el.cloudVideo.paused && el.cloudVideo.currentTime > 0.1;
             if (seq !== state.manualLoadSeq && !isCurrentlyPlaying && needsAutoPlayAfterFull && !el.playerOverlay.classList.contains('hidden')) tryNextWorkingStream(null);
           });
@@ -4084,27 +4095,10 @@
   }
 
   function renderAddonFilterTabs(servers) {
-    state.servers = servers;
-    const counts = new Map();
-    state.currentStreams.forEach((s) => counts.set(s.addonId, (counts.get(s.addonId) || 0) + 1));
-    const tabs = el.streamAddonTabs;
-    const scroll = tabs.scrollLeft;
-    tabs.replaceChildren();
-    for (const srv of [{ addonId: 'all', addonName: 'Todos' }, ...servers]) {
-      const b = document.createElement('button');
-      const count = srv.addonId === 'all' ? state.currentStreams.length : counts.get(srv.addonId) || 0;
-      b.className = `chip addon-tab${state.activeAddonFilter === srv.addonId ? ' active' : ''}`;
-      b.textContent = `${srv.addonName} (${srv.status === 'loading' && !count ? '…' : count})`;
-      b.onclick = () => {
-        state.activeAddonFilter = srv.addonId;
-        tabs.querySelector('.active')?.classList.remove('active');
-        b.classList.add('active');
-        b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: motion() });
-        renderStreamsList();
-      };
-      tabs.appendChild(b);
-    }
-    tabs.scrollLeft = scroll;
+    state.servers = servers.length ? servers : (state.addons || []).map(a => ({
+      addonId:a.id, addonName:a.name, status:'offline'
+    }));
+    el.streamAddonTabs.hidden = true;
   }
 
   // Both panels work with the complete array. Only attach rows as they are
@@ -4113,14 +4107,11 @@
     const list = drawer ? el.playerDrawerList : el.streamsList;
     const controls = $(drawer ? 'drawerTools' : 'streamTools');
     if (drawer ? el.playerServerDrawer.classList.contains('hidden') : !$('streamPanel').open) return;
+    const scroll = controls.querySelector('.source-shortcuts')?.scrollTop || 0;
     const prev = Object.fromEntries([...controls.querySelectorAll('select')].map((b) => [b.name, b.value]));
     controls.replaceChildren();
     list.replaceChildren();
     const streams = state.currentStreams;
-    if (!streams.length) {
-      list.innerHTML = `<p class="empty-sources">${el.streamsLoading.classList.contains('hidden') ? 'Nenhuma fonte disponível para este título.' : 'Consultando servidores…'}</p>`;
-      return;
-    }
     const filter = (key, label, entries) => {
       const select = document.createElement('select');
       select.name = key;
@@ -4132,72 +4123,94 @@
       controls.appendChild(select);
       return select;
     };
-    const options = new Map();
-    for (const srv of state.servers || []) {
-      const count = streams.filter(s => s.addonId === srv.addonId).length;
-      const label = count || (srv.addonId === 'orangebyte' ? 'catálogo'
-        : srv.addonId === 'bestcine' ? 'requer login' : srv.status === 'loading' ? 'consultando' : 'alternativas');
-      if (srv.addonId !== 'tvdb_search') options.set(srv.addonId, srv.addonName + ' (' + label + ')');
+    const providers = new Map((state.servers || []).map(s => [s.addonId,s]));
+    const counts = new Map();
+    for (const s of streams) {
+      counts.set(s.addonId,(counts.get(s.addonId) || 0) + 1);
+      if (!providers.has(s.addonId)) providers.set(s.addonId,s);
     }
-    for (const s of streams) if (!options.has(s.addonId)) options.set(s.addonId, s.addonName || s.addonId);
-    const server = drawer && filter('addonId', 'Todos os servidores', options);
+    const reason = srv => {
+      const count = counts.get(srv?.addonId);
+      if (count) return count + (count === 1 ? ' fonte' : ' fontes');
+      if (srv?.notice === 'auth') return 'Requer acesso';
+      if (srv?.notice === 'ended') return 'Serviço encerrado';
+      if (srv?.status === 'unsupported') return 'Só catálogo';
+      if (srv?.status === 'loading') return 'Consultando…';
+      if (srv?.status === 'timeout') return 'Tempo esgotado';
+      if (srv?.status === 'offline') return 'Sem resposta';
+      if (srv?.count) return 'Sem correspondência';
+      return 'Sem vídeo para este título';
+    };
+    const ordered = [...providers.values()].sort((a,b) => Number(counts.has(b.addonId)) - Number(counts.has(a.addonId)));
     const shortcuts = document.createElement('div');
     shortcuts.className = 'source-shortcuts';
-    const legacy = ['orangebyte','cinetorrent','bestcine','fenixflix','froststream','magneto'];
-    for (const id of legacy) {
-      const srv = state.servers?.find(s => s.addonId === id);
-      if (!srv) continue;
+    shortcuts.setAttribute('aria-label','Servidores');
+    const selectedId = drawer ? controls.dataset.provider : state.activeAddonFilter;
+    let selectedProvider = providers.has(selectedId) ? selectedId : 'all';
+    const choose = id => {
+      selectedProvider = id;
+      if (drawer) controls.dataset.provider = id;
+      else state.activeAddonFilter = id;
+      quality.value = audio.value = '';
+      draw();
+    };
+    for (const srv of [{addonId:'all',addonName:'Todos'}, ...ordered]) {
+      const id = srv.addonId;
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.provider = id;
-      const count = streams.filter(s => s.addonId === id).length;
       const detail = document.createElement('span');
-      detail.textContent = count ? count + (count === 1 ? ' fonte' : ' fontes') : 'Ver alternativas';
-      button.append(srv.addonName, detail);
-      button.onclick = () => {
-        const active = button.getAttribute('aria-pressed') === 'true';
-        if (drawer) server.value = active ? '' : id;
-        else state.activeAddonFilter = active ? 'all' : id;
-        quality.value = audio.value = '';
-        draw();
-      };
+      detail.textContent = id === 'all' ? streams.length + ' fontes' : reason(srv);
+      button.append(srv.addonName || id, detail);
+      button.onclick = () => choose(selectedProvider === id ? 'all' : id);
       shortcuts.append(button);
     }
     controls.prepend(shortcuts);
+    shortcuts.scrollTop = scroll;
     const quality = filter('quality', 'Qualidade', new Map(streams.map((s) => [s.quality, s.quality])));
     const audio = filter('audio', 'Áudio', new Map(streams.map((s) => [s.audio, s.audio])));
     const status = document.createElement('small');
     status.setAttribute('aria-live', 'polite');
     controls.appendChild(status);
     function draw() {
-      const addon = drawer ? server.value : state.activeAddonFilter;
+      const addon = selectedProvider;
+      const available = streams.filter(s => addon === 'all' || addon === s.addonId);
+      if (!available.some(s => s.quality === quality.value)) quality.value = '';
+      if (!available.some(s => s.audio === audio.value)) audio.value = '';
       for (const b of shortcuts.children) b.setAttribute('aria-pressed', String(addon === b.dataset.provider));
-      const alternative = addon && addon !== 'all' && !streams.some(s => s.addonId === addon);
-      const results = streams.filter(s =>
-        (!addon || addon === 'all' || alternative || s.addonId === addon) &&
-        (!quality.value || quality.value === s.quality) && (!audio.value || audio.value === s.audio));
-      if (alternative) {
-        const priority = s => {
-          if (addon === 'cinetorrent' || addon === 'magneto') return Number(s.playType === 'torrent') + Number(s.isDub);
-          if (addon === 'froststream' || addon === 'bestcine') return s.is4k ? 3 : /1080/.test(s.quality) ? 2 : 0;
-          return Number(s.playType !== 'torrent') + Number(s.isDub);
-        };
-        results.sort((a,b) => priority(b) - priority(a));
-      }
+      const results = streams.filter(s => (addon === 'all' || s.addonId === addon)
+        && (!quality.value || quality.value === s.quality) && (!audio.value || audio.value === s.audio));
       const active = state.currentStream;
       const selected = drawer && active && results.find((s) => s === active ||
         (s.addonId === active.addonId && s.serverLabel === active.serverLabel && getStreamKey(s) === getStreamKey(active)));
-      if (drawer) results.sort((a, b) => Number(b === selected) - Number(a === selected) || (alternative ? 0 : Number(isStreamPlayableNow(b)) - Number(isStreamPlayableNow(a))));
-      status.textContent = `${results.length} ${results.length === 1 ? 'fonte' : 'fontes'}`;
-      if (alternative) {
-        const reason = addon === 'orangebyte' ? 'Apenas catálogo.' : addon === 'bestcine' ? 'Login necessário.' : 'Sem fonte própria para este título.';
-        status.textContent = reason + ' Alternativas de outros servidores (' + results.length + ')';
+      // Show one real option per server before the remaining qualities and files.
+      const seen = new Set();
+      const first = [], rest = [];
+      for (const s of results) {
+        if (s === selected) continue;
+        if (seen.has(s.addonId) || s.addonId === selected?.addonId) rest.push(s);
+        else { seen.add(s.addonId); first.push(s); }
       }
+      results.splice(0, results.length, ...(selected ? [selected] : []), ...first, ...rest);
+      status.textContent = addon === 'all'
+        ? results.length + ' fontes · ' + counts.size + ' de ' + providers.size + ' servidores com vídeo'
+        : providers.get(addon)?.addonName + ' · ' + results.length + ' fontes';
       list.replaceChildren();
       list.scrollTop = 0;
       list.onscroll = null;
       if (!results.length) {
-        list.innerHTML = '<p class="empty-sources">Nenhum resultado. Experimente outra combinação.</p>';
+        const empty = document.createElement('p');
+        empty.className = 'empty-sources';
+        empty.textContent = addon !== 'all' && !counts.has(addon) ? reason(providers.get(addon))
+          : streams.length ? 'Nenhum resultado com estes filtros.' : 'Nenhuma fonte disponível até agora.';
+        list.append(empty);
+        if (streams.length) {
+          const reset = document.createElement('button');
+          reset.className = 'btn btn-glass btn-sm';
+          reset.textContent = 'Ver todas as fontes';
+          reset.onclick = () => choose('all');
+          list.append(reset);
+        }
         return;
       }
       let position = 0;
@@ -4213,7 +4226,7 @@
           const current = s === selected;
           const b = document.createElement('button');
           b.className = `source-row ${drawer ? 'drawer-stream-row' : 'stream-item'}${current ? ' active' : ''}`;
-          const tags = [alternative && s.addonName, s.quality, s.audio, s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && `${s.seeds} seeds`, s.playType === 'torrent' && 'P2P'].filter(Boolean);
+          const tags = [s.addonName, s.quality, s.audio, s.size, s.hdrTag, s.audioChannels, s.codec, s.seeds && `${s.seeds} seeds`, s.playType === 'torrent' && 'P2P'].filter(Boolean);
           b.innerHTML = `<span class="stream-dot"></span><span class="stream-main">
             <strong class="stream-server-name">${escapeHtml(s.serverLabel || s.addonName)}</strong>
             ${s.releaseTitle && s.releaseTitle !== s.serverLabel ? `<small>${escapeHtml(s.releaseTitle)}</small>` : ''}
@@ -5019,20 +5032,20 @@
 
   function selectTitleSources(streams, item) {
     const verified = streams.filter(s => !state.rejectedSources?.has(getStreamKey(s)) && isStreamRelevant(s, item));
-    if (item?.type !== 'movie') return verified;
+    if (!['movie','series'].includes(item?.type)) return verified;
     // Some original Mico-Leão entries contain quality only. Recover the exact file,
     // never a different torrent or an arbitrary first file from a multi-file release.
     const files = new Map();
     for (const s of verified) {
-      if (!s.infoHash || !Number.isInteger(s.fileIdx) || s.addonId === 'micoleao') continue;
+      if (!s.infoHash || !Number.isInteger(s.fileIdx) || ['micoleao','nightknight'].includes(s.addonId)) continue;
       const previous = files.get(s.infoHash);
       if (previous === null || (previous && previous.fileIdx !== s.fileIdx)) files.set(s.infoHash, null);
       else files.set(s.infoHash, s);
     }
     for (const s of streams) {
-      if (s?.addonId !== 'micoleao' || !s.infoHash || s.fileIdx != null || s.directUrl || s.proxyUrl) continue;
+      if (!['micoleao','nightknight'].includes(s?.addonId) || !s.infoHash || s.fileIdx != null || s.directUrl || s.proxyUrl || verified.includes(s) || state.rejectedSources?.has(getStreamKey(s))) continue;
       const peer = files.get(s.infoHash);
-      if (!peer || !/^(?:dublado|legendado|dual|nacional)\b/i.test(s.rawTitle || '')) continue;
+      if (!peer || (s.addonId === 'micoleao' && !/^(?:dublado|legendado|dual|nacional|blu.?ray|web.?dl|dvd|[0-9]+p)/i.test(s.rawTitle || ''))) continue;
       const source = { ...s, fileIdx: peer.fileIdx, releaseTitle: peer.releaseTitle,
         rawTitle: peer.rawTitle + ' • ' + s.rawTitle };
       if (isStreamRelevant(source, item)) verified.push(source);
@@ -5065,6 +5078,7 @@
       const scoped = stream.addonId === 'framextv' && imdb && stream.lookupType === item.type
         && stream.lookupId === expectedId;
       if (stream.addonId === 'framextv' && !scoped) return false;
+      const plavio = stream.addonId === 'plaviohd' && imdb && stream.lookupType === item.type && stream.lookupId === expectedId;
       const first = normalize(title.split(/[\u2022\n]/)[0]);
       const filename = normalize(stream.releaseTitle);
       const matches = text => aliases.some(alias => {
@@ -5081,14 +5095,17 @@
         && [first, filename].find(text => aliases.some(a => text.startsWith(a + ' ')
           && /^(?:(?:part one|parte um|parte 1|part 1|extended|remastered|directors cut) )?(?:19|20)\d{2}\b/.test(text.slice(a.length + 1))
           && text.slice(a.length + 1).match(/\b(?:19|20)\d{2}\b/)?.[0] === String(releaseYear)));
-      if (!scoped && !matches(first) && !fileMatch && !movieName) return false;
+      const rawName = normalize(stream.rawName);
+      const nameMatch = plavio && aliases.some(alias => rawName.startsWith(alias + ' ')
+        && Number.isFinite(releaseYear) && rawName.slice(alias.length + 1).split(' ')[0] === String(releaseYear));
+      if (!scoped && !nameMatch && !matches(first) && !fileMatch && !movieName) return false;
       // In a season pack the selected file identifies the episode, the folder lists a range.
       const pack = fileMatch && Number.isInteger(stream.fileIdx)
         && /(?:[st]\d+[ ._-]*ep?|\d+x)\d+\s*[-–]\s*(?:e|ep)?\d+/i.test(title);
-      const episodeText = [pack ? '' : title, stream.releaseTitle].join(' ').replace(/_/g, ' ');
+      const episodeText = [pack ? '' : title, stream.releaseTitle, plavio ? stream.rawName : ''].join(' ').replace(/_/g, ' ');
       const episodes = [...episodeText.matchAll(/\b(?:[st]\s*(\d{1,3})[\s._:-]*ep?\s*(\d{1,4})|(\d{1,3})x(\d{1,4}))\b/gi)];
       if (item.type === 'series') {
-        if ((!scoped && !episodes.length) || episodes.some(m => Number(m[1] || m[3]) !== Number(state.currentSeason)
+        if ((!scoped && !nameMatch && !episodes.length) || episodes.some(m => Number(m[1] || m[3]) !== Number(state.currentSeason)
           || Number(m[2] || m[4]) !== Number(state.currentEpisode))) return false;
       } else {
         if (episodes.length) return false;
@@ -5100,7 +5117,7 @@
           || title.match(/[\u2022\n]\s*\(?(19\d\d|20\d\d)\)?(?:\s|$)/);
         if (Number.isFinite(year)) {
           if (release && Number(release[1]) !== year) return false;
-          if (!scoped && !movieName && !release && imdb && !sourceIds.includes(imdb)) return false;
+          if (!scoped && !nameMatch && !movieName && !release && imdb && !sourceIds.includes(imdb)) return false;
         }
       }
     }
@@ -6049,6 +6066,12 @@
       const data = await prefetchStreams('series', nextEp.id);
       if (state.currentItem !== item || state.loadSeq !== seq) return;
       state.currentStreams = selectTitleSources(data.streams || [], item);
+      delete $('drawerTools').dataset.provider;
+      state.activeAddonFilter = 'all';
+      renderAddonFilterTabs(data.servers || []);
+      el.streamCounter.textContent = state.currentStreams.length;
+      renderStreamsList();
+      renderPlayerDrawer();
       if (state.currentStreams.length > 0) {
         launchCloudPlayer(pickBestPlayableStream(state.currentStreams));
       } else {

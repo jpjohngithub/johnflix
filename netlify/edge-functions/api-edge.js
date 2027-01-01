@@ -450,7 +450,7 @@ function isBadSubServer(rawStream) {
   const hasSource = Boolean(rawStream.url || rawStream.infoHash);
   if (!hasSource || /cloudflare-terms-of-service-abuse/i.test(u)) return true;
   if (/bigtits|porn|xxx|erotic|adult\b|sex\b|sample\.mp4|fake[_-]?stream/i.test(`${u} ${t}`)) return true;
-  if (/\b(?:cinejoy|netmirror|multimovies|cinezo|4khdhub)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
+  if (/\b(?:cinejoy|netmirror|multimovies|cinezo)\b|dbonline\.tech-cdn\.top/i.test(`${t} ${u}`)) return true;
   if (/\b(?:fcxmb\.com|flonub\.com)\b/i.test(u)) return true;
   if (/requer autentica[cç][aã]o|login necess[aá]rio|m[eé]todo n[aã]o autorizado|try the paid tier|go premium/i.test(t) && !rawStream.url) return true;
   const isPromo = /\[official trailer\]|play trailer|open in stremio|install stremio/i.test(t);
@@ -1519,8 +1519,8 @@ export default async (request) => {
       const encodedId = encodeURIComponent(decodedId);
 
       const isFast = url.searchParams.get('fast') === '1';
-      const fullCacheKey = `streams:v36:full:${type}:${decodedId}`;
-      const fastCacheKey = `streams:v36:fast:${type}:${decodedId}`;
+      const fullCacheKey = `streams:v37:full:${type}:${decodedId}`;
+      const fastCacheKey = `streams:v37:fast:${type}:${decodedId}`;
       const streamCacheKey = isFast ? fastCacheKey : fullCacheKey;
       const streamHeaders = { ...headers, 'Cache-Control': 'no-store, no-cache, must-revalidate' };
       const cachedFull = getEdgeCache(fullCacheKey);
@@ -1553,7 +1553,7 @@ export default async (request) => {
       })();
 
       const activeAddons = MOVIE_ADDONS;
-      const timeoutLimit = isFast ? 2000 : 5500;
+      const timeoutLimit = isFast ? 2000 : 7000;
 
       const addonResultsState = activeAddons.map((addon) => ({
         addon,
@@ -1588,57 +1588,6 @@ export default async (request) => {
           entry.done = true;
           return;
         }
-        if (addon.id === 'magneto') {
-          const startedAt = Date.now();
-          let streams = [];
-          try {
-            const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, isFast ? 2000 : 2800);
-            if (Array.isArray(data?.streams) && data.streams.length > 0) streams = data.streams.filter(s => !isBadSubServer(s));
-          } catch (_) {}
-          if (!streams.length) {
-            try {
-              const tbData = await fetchJson(`https://torrentio.strem.fun/providers=micoleaodublado,comando,bludv,lapumia,ondebaixa/stream/${type}/${encodedId}.json`, isFast ? 2200 : 3800).catch(() => null);
-              if (Array.isArray(tbData?.streams)) {
-                streams = tbData.streams.slice(0, 35).map(s => ({
-                  ...s,
-                  name: 'Torrentio BR (alternativa via Magneto)',
-                  title: s.title
-                }));
-              }
-            } catch (_) {}
-          }
-          entry.rawStreams = streams;
-          entry.sourceStatus = streams.length ? 'available' : 'empty';
-          entry.latencyMs = Date.now() - startedAt;
-          entry.done = true;
-          return;
-        }
-        if (addon.id === 'micoleao') {
-          const startedAt = Date.now();
-          let streams = [];
-          try {
-            const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, isFast ? 2000 : 2800);
-            if (Array.isArray(data?.streams) && data.streams.length > 0) streams = data.streams.filter(s => !isBadSubServer(s));
-          } catch (_) {}
-          if (!streams.length) {
-            try {
-              const tbData = await fetchJson(`https://torrentio.strem.fun/providers=micoleaodublado/stream/${type}/${encodedId}.json`, isFast ? 2200 : 3800).catch(() => null);
-              if (Array.isArray(tbData?.streams)) {
-                streams = tbData.streams.slice(0, 35).map(s => ({
-                  ...s,
-                  name: 'Mico-Leão Dublado',
-                  title: (s.title || '').replace(/^Torrentio/i, 'Mico-Leão')
-                }));
-              }
-            } catch (_) {}
-          }
-          entry.rawStreams = streams;
-          entry.sourceStatus = streams.length ? 'available' : 'empty';
-          entry.latencyMs = Date.now() - startedAt;
-          entry.done = true;
-          return;
-        }
-        const startedAt = Date.now();
         try {
           const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
           entry.rawStreams = Array.isArray(data?.streams) ? data.streams : [];
@@ -1681,13 +1630,16 @@ export default async (request) => {
       } else {
         await Promise.race([
           Promise.all(addonTasks),
-          new Promise((r) => setTimeout(r, 6000))
+          new Promise((r) => setTimeout(r, 11500))
         ]);
       }
 
       if (type === 'movie') await tmdbPromise;
       const rawAddonResponses = addonResultsState.map((e) => ({ ...e }));
-      const hasPending = Boolean(isFast) || addonResultsState.some((e) => !e.done);
+      const hasPending = Boolean(isFast);
+      if (!isFast) for (const e of rawAddonResponses) {
+        if (!e.done) e.sourceStatus = 'timeout';
+      }
 
       const sortStreamsUniversal = (a, b) => {
         const rank = (s) => {
@@ -1714,7 +1666,7 @@ export default async (request) => {
             .map((s) => {
               const stream = normalizeStream(s, addon);
               // FrameX returns server labels only. Preserve the exact TMDB lookup context.
-              if (stream && addon.id === 'framextv') {
+              if (stream && ['framextv','plaviohd'].includes(addon.id)) {
                 stream.lookupId = decodedId;
                 stream.lookupType = type;
               }
@@ -1730,6 +1682,8 @@ export default async (request) => {
             badge: addon.badge,
             color: addon.color,
             isEnglishOnly: Boolean(addon.isEnglishOnly),
+            notice: !streams.length && rawStreams?.some(s => /requer autentica|login necess|paid tier|go premium/i.test(s.title || '')) ? 'auth'
+              : !streams.length && rawStreams?.some(s => /has ended/i.test(s.title || '')) ? 'ended' : null,
             status: streams.length ? 'available' : rawStreams?.length ? 'filtered' : sourceStatus || 'empty',
             sourceError,
             latencyMs,
@@ -1749,7 +1703,7 @@ export default async (request) => {
         movieIdentity,
         hasPending,
         totalStreams: allStreams.length,
-        servers: addonResults,
+        servers: addonResults.map(({streams, ...server}) => server),
         streams: allStreams
       });
       if (allStreams.length > 0) {
@@ -1757,7 +1711,7 @@ export default async (request) => {
         if (isFast) {
           setEdgeCache(fastCacheKey, bodyStr, 45);
         } else if (!hasPending) {
-          const cacheTtl = hasFailedAddon ? 120 : 900;
+          const cacheTtl = hasFailedAddon ? 20 : 120;
           setEdgeCache(fullCacheKey, bodyStr, cacheTtl);
         }
       }
