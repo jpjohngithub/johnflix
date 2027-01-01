@@ -1496,14 +1496,14 @@
         });
         player.on(mpegts.Events.ERROR, () => {
           if (stopped) return;
-          if (++retries > 3) { teardown(); fallback(); return; }
+          if (++retries > 1) { teardown(); fallback(); return; }
           status.textContent = 'Reconectando…';
           setTimeout(start, 600);
         });
         player.on(mpegts.Events.LOADING_COMPLETE, () => {
           if (stopped) return;
-          status.textContent = 'Reconectando…';
-          setTimeout(start, 300);
+          teardown();
+          fallback();
         });
         player.attachMediaElement(video);
         player.load();
