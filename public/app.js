@@ -1752,7 +1752,7 @@
           if (!native) return fail();
           video.src = url;
         } else {
-        hls = new Hls({ backBufferLength: 20, liveSyncDurationCount: 1, liveMaxLatencyDurationCount: 4, maxBufferLength: 8, startFragPrefetch: true, manifestLoadingTimeOut: 6000, fragLoadingTimeOut: 8000, enableWorker: true });
+        hls = new Hls({ backBufferLength: 30, liveSyncDurationCount: 4, liveMaxLatencyDurationCount: 12, maxBufferLength: 40, maxMaxBufferLength: 60, maxBufferHole: 1.5, nudgeMaxRetry: 8, startFragPrefetch: true, manifestLoadingTimeOut: 8000, fragLoadingTimeOut: 15000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500, enableWorker: true });
         hls.on(Hls.Events.ERROR, (_, data) => {
           if (stopped || !data.fatal) return;
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {

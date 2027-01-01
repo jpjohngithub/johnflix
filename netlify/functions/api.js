@@ -575,11 +575,11 @@ function ntcProxyFetch(targetUrl, depth = 0) {
         resolve({ status: res.statusCode || 200, headers: res.headers, body, finalUrl: targetUrl });
         res.destroy();
       };
-      const cap = setTimeout(finish, 3000);
+      const cap = setTimeout(finish, 5500);
       res.on('data', (c) => {
         chunks.push(c);
         size += c.length;
-        if (isLiveTs && size >= 188 * 4500) { clearTimeout(cap); finish(); }
+        if (isLiveTs && size >= 188 * 12000) { clearTimeout(cap); finish(); }
       });
       res.on('end', () => { clearTimeout(cap); finish(); });
       res.on('error', () => { clearTimeout(cap); finish(); });
@@ -629,7 +629,7 @@ exports.handler = async (event) => {
       }
       return {
         statusCode: res.status,
-        headers: { ...headers, 'Content-Type': ct || 'video/mp2t', 'Cache-Control': 'no-cache' },
+        headers: { ...headers, 'Content-Type': ct || 'video/mp2t', 'Cache-Control': 'public, max-age=120' },
         body: res.body.toString('base64'),
         isBase64Encoded: true
       };
