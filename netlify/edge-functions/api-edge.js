@@ -1399,7 +1399,17 @@ export default async (request) => {
         }
       }
 
-      const groups = await Promise.all(searchTasks);
+      // Keep provider order stable even if slower providers miss the first deadline.
+      const groups = searchTasks.map(() => []);
+      const complete = Promise.all(searchTasks.map(async (task, index) => {
+        groups[index] = await task;
+      }));
+      const waitFor = ms => Promise.race([complete, new Promise(resolve => setTimeout(resolve, ms))]);
+      await waitFor(550);
+      if (!groups.some(group => group.some(item => norm(item.name) === qNorm || norm(item.altName) === qNorm))) {
+        await waitFor(900);
+      }
+      if (!groups.some(group => group.length)) await complete;
       const byKey = new Map();
 
       for (const group of groups) {
@@ -1422,6 +1432,7 @@ export default async (request) => {
             } else if (!existing.altName && item.name !== existing.name) {
               existing.altName = item.name;
             }
+            if (!existing.year && item.year) existing.year = item.year;
             if (!existing.imdbRating && item.imdbRating) existing.imdbRating = item.imdbRating;
             if (!existing.description && item.description) existing.description = item.description;
             existing.imdbRankBoost = Math.max(existing.imdbRankBoost || 0, item.imdbRankBoost || 0);
@@ -1449,8 +1460,11 @@ export default async (request) => {
         return best + (item.imdbRankBoost || 0) + (parseFloat(item.imdbRating) ? parseFloat(item.imdbRating) * 5 : 0);
       };
 
-      const sorted = Array.from(byKey.values()).sort((a, b) => scoreItem(b) - scoreItem(a));
-      return new Response(JSON.stringify({ query, results: sorted.slice(0, 48) }), { status: 200, headers });
+      const sorted = Array.from(byKey.values()).map(item => ({item, score:scoreItem(item)}))
+        .sort((a,b) => b.score - a.score).map(row => row.item);
+      const results = sorted.slice(0,48);
+      return new Response(JSON.stringify({query, results}), { status:200,
+        headers:{...headers,'Cache-Control': results.length ? 'public, max-age=120, stale-while-revalidate=300' : 'no-store'} });
     }
 
     // === SUBTITLES ENDPOINT (LegendasBR) ===

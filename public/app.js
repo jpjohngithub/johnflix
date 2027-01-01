@@ -441,7 +441,8 @@
       }
       searchSeq++;
       state.searchGenreFilter = 'all';
-      searchTimer = setTimeout(() => performSearch(val.trim()), 220);
+      searchRequest?.abort();
+      searchTimer = setTimeout(() => performSearch(val.trim()), 45);
     });
 
     const exitVaultBtn = document.getElementById('exitVaultModeBtn');
@@ -3320,8 +3321,17 @@
       .trim();
   }
 
+  const searchCache = new Map();
+  let searchRequest;
+  function splitSearch(raw) {
+    const year = raw.trim().match(/^(.+?)\s+\(?((?:19|20)\d{2})\)?$/);
+    const title = year ? year[1] : raw.trim();
+    return { title, key: normalizeSearchStr(title), whole: normalizeSearchStr(raw), year: year?.[2] };
+  }
+
   function computeSearchSimilarity(item, rawQuery) {
-    const q = normalizeSearchStr(rawQuery);
+    const parsed = typeof rawQuery === 'string' ? splitSearch(rawQuery) : rawQuery;
+    const q = parsed.key;
     if (!q) return 0;
     const qTokens = q.split(' ').filter(Boolean);
     const candidates = [item.name, item.originalName, item.originalTitle, item.altName, ...(item.altNames || [])]
@@ -3349,13 +3359,21 @@
       }
       if (s > best) best = s;
     }
+    if (parsed.year && candidates.includes(parsed.whole)) return 1250;
+    if (parsed.year && best) {
+      const year = String(item.year || item.releaseInfo || '').slice(0,4);
+      if (year !== parsed.year) return 0;
+      if (year === parsed.year) best += 250;
+    }
     return best;
   }
 
   function renderFilteredSearchResults(query) {
     enterSearchView('Busca');
 
-    const allResults = state.lastSearchResults || [];
+    const rows = state.lastSearchResults || [];
+    const exactYear = splitSearch(query).year && rows.some(x => x._score >= 1250);
+    const allResults = exactYear ? rows.filter(x => x._score >= 1250) : rows;
     const counts = {
       all: allResults.length,
       movie: allResults.filter((i) => i.type === 'movie').length,
@@ -3452,6 +3470,9 @@
 
   // Search handler
   async function performSearch(query) {
+    searchRequest?.abort();
+    const controller = searchRequest = new AbortController();
+    const parsed = splitSearch(query);
     const seq = ++searchSeq;
     state.lastSearchResults = [];
     state.lastSearchQuery = query;
@@ -3469,15 +3490,15 @@
     const localMap = new Map();
     [ ...state.catalogRows, { items: [...selection.hero, ...selection.row.items] } ].forEach((r) => {
       (r.items || []).forEach((item) => {
-        const sc = computeSearchSimilarity(item, query);
-        if (sc >= 180 && !localMap.has(`${item.type}:${item.id}`)) {
+        const sc = computeSearchSimilarity(item, parsed);
+        if (sc >= 300 && !localMap.has(`${item.type}:${item.id}`)) {
           localMap.set(`${item.type}:${item.id}`, { ...item, _score: sc });
         }
       });
     });
     state.myList.forEach((item) => {
-      const sc = computeSearchSimilarity(item, query);
-      if (sc >= 180 && !localMap.has(`${item.type}:${item.id}`)) {
+      const sc = computeSearchSimilarity(item, parsed);
+      if (sc >= 300 && !localMap.has(`${item.type}:${item.id}`)) {
         localMap.set(`${item.type}:${item.id}`, { ...item, _score: sc });
       }
     });
@@ -3488,14 +3509,28 @@
     }
 
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-      const data = await res.json();
+      const cacheKey = parsed.title.toLowerCase();
+      const cached = searchCache.get(cacheKey);
+      let data = cached?.until > Date.now() ? cached.data : null;
+      if (!data) {
+        await new Promise(resolve => setTimeout(resolve, 85));
+        if (seq !== searchSeq || controller.signal.aborted) return;
+        const response = await fetch('/api/search?q=' + encodeURIComponent(parsed.title), {signal:controller.signal});
+        if (!response.ok) throw new Error('Search failed');
+        data = await response.json();
+        if (data.results?.length) {
+          if (searchCache.size >= 40) searchCache.delete(searchCache.keys().next().value);
+          searchCache.set(cacheKey, {data, until:Date.now() + 180000});
+        }
+      }
       if (seq !== searchSeq || state.lastSearchQuery !== query) return;
 
       const merged = new Map(localMap);
       (data.results || []).forEach((item, idx) => {
         const key = `${item.type}:${item.id}`;
-        const sc = Math.max(computeSearchSimilarity(item, query), 510 - idx * 8) + Math.max(0, 48 - idx);
+        const score = computeSearchSimilarity(item, parsed);
+        if (score < 300 && (parsed.year || localMap.size || idx > 5)) return;
+        const sc = score + Math.max(0, 48 - idx);
         if (!merged.has(key)) {
           merged.set(key, { ...item, _score: sc });
         } else {
@@ -3504,7 +3539,10 @@
         }
       });
 
-      state.lastSearchResults = Array.from(merged.values()).sort((a, b) => (b._score || 0) - (a._score || 0));
+      const combined = Array.from(merged.values());
+      const hasMatches = combined.some(x => x._score >= 300);
+      state.lastSearchResults = combined.filter(x => !hasMatches || x._score >= 300)
+        .sort((a, b) => b._score - a._score || parseInt(b.year || 0) - parseInt(a.year || 0));
       renderFilteredSearchResults(query);
     } catch (err) {
       if (seq !== searchSeq || localMap.size) return;
@@ -3526,6 +3564,7 @@
   }
   function closeSearch(keepOpen = false) {
     searchSeq++;
+    searchRequest?.abort();
     clearTimeout(searchTimer);
     el.searchInput.value = '';
     el.searchClear.classList.add('hidden');
@@ -5309,7 +5348,7 @@
           return;
         }
         tryNextWorkingStream(stream);
-      }, slowStart ? 8000 : 3400);
+      }, slowStart ? 8000 : state.rejectedSources?.size ? 7000 : 3400);
     }
 
     if (stream.playType === 'torrent' && stream.proxyUrl) startTorrentTelemetry(stream.infoHash);
@@ -5628,7 +5667,7 @@
     };
 
     // Anti-Black-Screen Watchdog: verifies video frames actually decode and advance without premature skipping
-    const stallLimit = slowStart ? 12000 : state.currentItem?.type === 'tv' ? 9000 : 5200;
+    const stallLimit = slowStart ? 12000 : state.currentItem?.type === 'tv' || state.rejectedSources?.size ? 9000 : 5200;
     blackScreenWatchdogTimer = setTimeout(() => {
       if (state.currentStream !== stream || el.playerOverlay.classList.contains('hidden')) return;
       if (!el.cloudVideo.classList.contains('hidden')) {
@@ -5745,7 +5784,8 @@
 
     const isHls = stream.playType === 'hls' || /\.m3u8(?:$|[?#])/i.test(stream.directUrl || stream.proxyUrl || '');
     const isHttp = Boolean(stream.directUrl && stream.directUrl.startsWith('http://'));
-    const preferProxy = Boolean(stream.requiresProxy || isHttp);
+    const preferProxy = Boolean(stream.requiresProxy || isHttp ||
+      (state.rejectedSources?.size && stream.addonId === 'fenixflix' && stream.proxyUrl));
     const primaryDirectSrc = (preferProxy && stream.proxyUrl) ? stream.proxyUrl : (stream.directUrl || stream.proxyUrl);
     const startedViaProxy = Boolean((preferProxy && stream.proxyUrl) || !stream.directUrl);
     retrySourceOrNext = (forceFailover = false) => {
@@ -5753,6 +5793,12 @@
       const isDatacenterBlockedHost = /zunderflix\.lat/i.test(stream.directUrl || '');
       if (!isForced && !isDatacenterBlockedHost && stream.playType === 'direct' && !startedViaProxy && !proxyFallbackTried && stream.directUrl && stream.proxyUrl && stream.directUrl !== stream.proxyUrl) {
         proxyFallbackTried = true;
+        clearTimeout(autoPlayTestingTimer);
+        clearTimeout(blackScreenWatchdogTimer);
+        clearTimeout(playerStallTimer);
+        playerStallTimer = setTimeout(() => {
+          if (state.currentStream === stream && !playbackStarted) tryNextWorkingStream(stream, true);
+        }, slowStart ? 14000 : 9500);
         el.cloudVideo.onerror = () => tryNextWorkingStream(stream, false);
         el.cloudVideo.src = stream.proxyUrl;
         el.cloudVideo.load();
