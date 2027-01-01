@@ -1202,35 +1202,156 @@
 
 
   const liveChannels = [
-    ['Rede Minas', 'Cultura', 'https://8hzcavccys.zoeweb.tv/redeminas/ngrp:redeminas_all/playlist.m3u8'],
-    ['Rede Brasil', 'Variedades', 'https://redebrasil.nuvemplay.live/hls/stream.m3u8'],
-    ['Times Brasil', 'Negócios', 'https://ssai2-ads.api.leiniao.com/global-adinsertion-api/hls/live/v2/21fdb6dd7491406bba86497a24390a25/playlist.m3u8'],
-    ['TVE RS', 'Rio Grande do Sul', 'https://streaming.procergs.com.br:8443/tve/stve/playlist.m3u8'],
-    ['Cultura Fast', 'Entretenimento', 'https://fpa-gateway.tvcultura.com.br:8181/memfs/606caef0-a290-413d-9f1f-8fcdb3a73831.m3u8'],
-    ['TV UFOP', 'Universitária', 'https://app.tvufop.com.br/hls/tvufop.m3u8']
+    ["SBT Interior", "Abertos", "https://cdn.jmvstream.com/w/LVW-10801/LVW10801_Xvg4R0u57n/playlist.m3u8", "sbtnacional", "https://cdn.live.br1.jmvstream.com/w/LVW-10801/LVW10801_Xvg4R0u57n/chunklist.m3u8"],
+    ["Record SP", "Abertos", "https://cdn-6.nxplay.com.br/RECORD_SP/index.m3u8", "recordtvsaopaulo"],
+    ["TV Cultura", "Cultura e lazer", "https://player-tvcultura.stream.uol.com.br/live/tvcultura.m3u8", "tvcultura"],
+    ["RedeTV! Paraná", "Abertos", "https://tv01.zas.media:1936/redetvparana/redetvparana/playlist.m3u8", ""],
+    ["SBT News", "Notícias", "https://dai.google.com/linear/hls/event/1XSOdtQ0SH2G8OEmEfGgjQ/master.m3u8", "sbtnews"],
+    ["Times Brasil", "Notícias", "https://ssai2-ads.api.leiniao.com/global-adinsertion-api/hls/live/v2/21fdb6dd7491406bba86497a24390a25/playlist.m3u8", "timesbrasil"],
+    ["Rede Minas", "Cultura e lazer", "https://8hzcavccys.zoeweb.tv/redeminas/ngrp:redeminas_all/playlist.m3u8", "redeminas"],
+    ["Rede Brasil", "Abertos", "https://redebrasil.nuvemplay.live/hls/stream.m3u8", "redebrasil"],
+    ["Cultura Fast", "Cultura e lazer", "https://fpa-gateway.tvcultura.com.br:8181/memfs/606caef0-a290-413d-9f1f-8fcdb3a73831.m3u8", "culturafast"],
+    ["TV A Crítica", "Abertos", "https://cdn.live.br1.jmvstream.com/w/LVW-20715/LVW20715_50E3x2MCm2/playlist.m3u8", "tvacritica"],
+    ["TVE RS", "Cultura e lazer", "https://streaming.procergs.com.br:8443/tve/stve/playlist.m3u8", ""],
+    ["SBT Nova Mutum", "Abertos", "https://video09.logicahost.com.br/sbtmutum/sbtmutum/playlist.m3u8", ""],
+    ["Boas Novas", "Religião", "https://cdn.jmvstream.com/w/LVW-9375/LVW9375_6i0wPBCHYc/playlist.m3u8", ""],
+    ["Canal 38", "Regionais", "https://cdn.jmvstream.com/w/LVW-8503/LVW8503_d0V5oduFlK/playlist.m3u8", ""],
+    ["Canal FDR", "Cultura e lazer", "https://v-us-01.wisestream.io/memfs/e4ade538-7924-4359-81ef-b9d4dd229e91.m3u8", ""],
+    ["Canal Metropolitano de Notícias", "Notícias", "https://stmv5.samcast.com.br/claudio8701/claudio8701/playlist.m3u8", ""],
+    ["Fala Litoral", "Regionais", "https://5c483b9d1019c.streamlock.net/falalitoraltv/falalitoraltv/playlist.m3u8", ""],
+    ["Gospel Cartoon", "Cultura e lazer", "https://stmv1.srvif.com/gospelcartoon/gospelcartoon/playlist.m3u8", ""],
+    ["RBATV", "Abertos", "https://cdn.live.br1.jmvstream.com/w/LVW-15748/LVW15748_Yed7yzLuRC/playlist.m3u8", ""],
+    ["Rede Gospel", "Religião", "https://cdn.live.br1.jmvstream.com/w/LVW-8719/LVW8719_AcLVAxWy5J/playlist.m3u8", ""],
+    ["Rede Meio Norte", "Notícias", "https://maystreaming.cloudecast.com/redemeio/index.m3u8", "redemeionorte"],
+    ["Rede SPTV", "Regionais", "https://video01.logicahost.com.br/websptv/websptv/playlist.m3u8", ""],
+    ["Rede TV! Mais", "Abertos", "https://cdn.live.br1.jmvstream.com/webtv/AVJ-15235/playlist/playlist.m3u8", "redetvmais"],
+    ["SIC TV", "Abertos", "https://parecisfmlive.brasilstream.com.br/hls/parecisfmlive/index.m3u8", ""],
+    ["TV Aldeia", "Regionais", "https://stmv1.samcast.com.br/giovane7843/giovane7843/playlist.m3u8", ""],
+    ["TV Aliança Catarinense", "Regionais", "https://video01.logicahost.com.br/tvalianca/tvalianca/playlist.m3u8", ""],
+    ["TV Alternativa", "Regionais", "https://stmv5.samcast.com.br/wagner7919/wagner7919/playlist.m3u8", ""],
+    ["TV Arapuan", "Regionais", "https://5b7f3c45ab7c2.streamlock.net/arapuan/ngrp:arapuan_all/playlist.m3u8", ""],
+    ["TV BRICS Brasil", "Notícias", "https://porbrics.mediacdn.ru/cdn/brics/portuguese/playlist.m3u8", ""],
+    ["TV Brusque", "Regionais", "https://5ad482a77183d.streamlock.net/rodrigotvbrusque.com.br/5d880199c902eb4a1e8df00d/playlist.m3u8", ""],
+    ["TV Caravelas", "Regionais", "https://video09.logicahost.com.br/tvcaravelas/tvcaravelas/playlist.m3u8", ""],
+    ["TV Clube", "Regionais", "https://5c483b9d1019c.streamlock.net/8186/8186/playlist.m3u8", ""],
+    ["TV Comunitária", "Regionais", "https://5b7f3c45ab7c2.streamlock.net/8008/smil:8008.smil/playlist.m3u8?DVR=", ""],
+    ["TV Curuçá", "Regionais", "https://stmv1.srvif.com/tvcurucasp/tvcurucasp/playlist.m3u8", ""],
+    ["TV Difusão", "Regionais", "https://tvdsoultv.acessaradios.com.br/tvdsoultv/tvdsoultv.stream/playlist.m3u8", ""],
+    ["TV Guará", "Regionais", "https://video02.logicahost.com.br/tvguara23/tvguara23/playlist.m3u8", ""],
+    ["TV Life America", "Regionais", "https://streaming.cloudecast.com/hls/tvlifeamerica/index.m3u8", ""],
+    ["TV Maanaim", "Religião", "https://cpbr.appflux.com.br:2000/hls/maranatalive1/maranatalive1.m3u8", ""],
+    ["TV Mais Maricá", "Regionais", "https://5cf4a2c2512a2.streamlock.net/tvmaismarica/tvmaismarica/playlist.m3u8", ""],
+    ["TV Mana Brasil", "Religião", "https://w1.manasat.com/tvmana-brasil/smil:tvmana-brasil.smil/playlist.m3u8", ""],
+    ["TV Marajoara", "Regionais", "https://tv02.zas.media:1936/tvmarajoara/tvmarajoara/playlist.m3u8", ""],
+    ["TV Metrópole", "Regionais", "https://cdn-fundacao-2110.ciclano.io:1443/fundacao-2110/fundacao-2110/playlist.m3u8", ""],
+    ["TV Padre Cícero", "Religião", "https://video01.logicahost.com.br/tvpadrecicero/tvpadrecicero/playlist.m3u8", ""],
+    ["TV Passo Fundo", "Regionais", "https://5a57bda70564a.streamlock.net/tvpasso/tvpasso.sdp/playlist.m3u8", ""],
+    ["TV Petrópolis", "Regionais", "https://video02.logicahost.com.br/tvpetropolis/tvpetropolis/playlist.m3u8", "tvpetropolis"],
+    ["TV São Raimundo", "Regionais", "https://stmv1.voxtvhd.com.br/9030/9030/playlist.m3u8", ""],
+    ["TV Séries", "Cultura e lazer", "https://stmv1.srvif.com/tvserie/tvserie/playlist.m3u8", ""],
+    ["TV Terceiro Anjo", "Religião", "https://streamer1.streamhost.org/salive/GMI3anjoh/playlist.m3u8", ""],
+    ["TV UFOP", "Cultura e lazer", "https://app.tvufop.com.br/hls/tvufop.m3u8", "tvufop"],
+    ["TV Universal", "Religião", "https://644398c.ha.azioncdn.net/primary/tvuniversal_480p.sdp/playlist.m3u8", ""],
+    ["TV Vila Real", "Regionais", "https://cdn.jmvstream.com/w/LVW-10841/LVW10841_mT77z9o2cP/playlist.m3u8", ""],
+    ["TV Zoom", "Regionais", "https://cdn.jmvstream.com/w/LVW-9730/LVW9730_LmUwslM8jt/playlist.m3u8", ""],
+    ["TV+Pet", "Cultura e lazer", "https://stmv5.samcast.com.br/tvmaispet6354/tvmaispet6354/playlist.m3u8", "tvpet"],
+    ["TVCOM Maceió", "Regionais", "https://srv5.zcast.com.br/tvcommaceio/tvcommaceio/playlist.m3u8", ""],
+    ["TVLatinaSat", "Cultura e lazer", "https://www.latinasat.com.br/hls/live/stream/index.m3u8", "tvlatinasat"],
+    ["TVNBN", "Regionais", "https://cdn.jmvstream.com/w/LVW-8410/LVW8410_uiZOVm6vz1/playlist.m3u8", ""],
+    ["TVideoNews", "Notícias", "https://video01.logicahost.com.br/tvideonews/tvideonews/playlist.m3u8", ""],
+    ["TVitape", "Regionais", "https://stream01.msolutionbrasil.com.br/hls/tvitape/live.m3u8", ""]
   ];
 
   let stopLive;
   function renderLive(container) {
+    const key = 'jf.tv.favorites';
+    let favorites = new Set();
+    try { favorites = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch {}
+    const star = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1Z"/></svg>';
+    function mark(i) {
+      const [name,,,logo] = liveChannels[i];
+      const label = name.replace(/^TV /,'').split(' ')[0].slice(0,5);
+      return `<span class="tv-mark" aria-hidden="true" style="--h:${(i*47+248)%360}">${logo ? `<img src="/channels/${logo}.webp" alt="">` : escapeHtml(label)}</span>`;
+    }
     container.innerHTML = `<section class="live-tv">
-      <h1>TV ao vivo</h1>
-      <div class="live-layout"><div>
-        <div class="live-screen"></div>
-        <div class="live-info"><strong></strong><span role="status"></span>
-          <button hidden class="chip">Reconectar</button></div>
-      </div><div class="live-guide" aria-label="Canais brasileiros">
-        ${liveChannels.map(([name, genre], i) => `<button><b>0${i+1}</b><span>${name}<small>${genre}</small></span></button>`).join('')}
-      </div></div></section>`;
-    const screen = container.querySelector('.live-screen');
-    const status = container.querySelector('[role=status]');
-    const retry = container.querySelector('.live-info button');
-    const buttons = container.querySelectorAll('.live-guide button');
-    async function tune(index, automatic = false) {
+      <header><h1>TV ao vivo</h1><span>${liveChannels.length} canais</span></header>
+      <div class="live-layout">
+        <div class="tv-stage">
+          <div class="live-screen"></div>
+          <div class="live-info">
+            <div class="tv-identity"></div>
+            <div><strong></strong><div class="tv-meta"><span role="status"></span><small></small></div></div>
+            <button hidden class="chip">Reconectar</button>
+            <button class="tv-star">${star}</button>
+          </div>
+          <div class="tv-shortcuts"><h2>Em destaque</h2><div>${liveChannels.slice(0,9).map(([name],i)=>`<button data-channel="${i}">${mark(i)}<span>${escapeHtml(name)}</span></button>`).join('')}</div></div>
+        </div>
+        <aside class="tv-browser" aria-label="Guia de canais">
+          <label><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Buscar canal" placeholder="Buscar canal ou número"></label>
+          <div class="tv-filters">${['Todos','Favoritos',...new Set(liveChannels.map(c=>c[1]))].map(cat=>`<button>${cat}</button>`).join('')}</div>
+          <div class="live-guide">${liveChannels.map(([name,genre],i)=>`<div class="tv-row">
+            <button data-channel="${i}"><b>${String(i+1).padStart(2,'0')}</b>${mark(i)}<span>${escapeHtml(name)}<small>${genre}</small></span></button>
+            <button class="tv-star">${star}</button>
+          </div>`).join('')}<p hidden></p></div>
+        </aside>
+      </div></section>`;
+    const find = selector => container.querySelector(selector);
+    const screen = find('.live-screen');
+    const status = find('[role=status]');
+    const quality = find('.tv-meta small');
+    const retry = find('.live-info .chip');
+    const query = find('.tv-browser input');
+    const rows = [...container.querySelectorAll('.tv-row')];
+    const tabs = [...container.querySelectorAll('.tv-filters button')];
+    const buttons = container.querySelectorAll('[data-channel]');
+    let category = 'Todos', current = 0;
+    const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    function syncStar(btn,i) {
+      const name = liveChannels[i][0];
+      const saved = favorites.has(name);
+      btn.setAttribute('aria-pressed',String(saved));
+      btn.title = (saved ? 'Remover dos favoritos • ' : 'Favoritar • ') + name;
+      btn.setAttribute('aria-label',btn.title);
+      btn.onclick = () => {
+        if (saved) favorites.delete(name); else favorites.add(name);
+        try { localStorage.setItem(key, JSON.stringify([...favorites])); } catch {}
+        filterGuide();
+      };
+    }
+    function filterGuide() {
+      const term = normalize(query.value.trim());
+      let count = 0;
+      rows.forEach((row,i) => {
+        const [name,genre] = liveChannels[i];
+        const match = category === 'Todos' || category === genre || (category === 'Favoritos' && favorites.has(name));
+        row.hidden = !match || !(normalize(name+' '+genre).includes(term) || Number(term) === i+1);
+        if (!row.hidden) count++;
+        syncStar(row.querySelector('.tv-star'),i);
+      });
+      syncStar(find('.live-info .tv-star'),current);
+      tabs.forEach(tab=>tab.setAttribute('aria-pressed',String(tab.textContent===category)));
+      const empty = find('.live-guide p');
+      empty.hidden = count > 0;
+      empty.textContent = category === 'Favoritos' && !favorites.size ? 'Toque na estrela para salvar seus canais.' : 'Nenhum canal encontrado.';
+    }
+    tabs.forEach(tab=>tab.onclick = () => {
+      category = tab.textContent;
+      tab.scrollIntoView({block:'nearest',inline:'nearest'});
+      find('.live-guide').scrollTop = 0;
+      filterGuide();
+    });
+    query.oninput = filterGuide;
+    buttons.forEach(btn=>btn.onclick = () => tune(Number(btn.dataset.channel)));
+    async function tune(index, automatic = false, alternate = false) {
       stopLive?.();
-      const [name, , url] = liveChannels[index];
-      buttons.forEach((btn,i) => btn.setAttribute('aria-pressed', String(index === i)));
-      container.querySelector('.live-info strong').textContent = name;
-      status.textContent = 'Conectando…';
+      current = index;
+      const [name,,primary,,backup] = liveChannels[index];
+      const url = alternate ? backup : primary;
+      buttons.forEach(btn=>btn.setAttribute('aria-pressed',String(Number(btn.dataset.channel)===index)));
+      find('.tv-identity').innerHTML = mark(index);
+      find('.live-info strong').textContent = name;
+      syncStar(find('.live-info .tv-star'),index);
+      quality.textContent = '';
       retry.hidden = true;
       retry.onclick = () => tune(index);
       const video = document.createElement('video');
@@ -1250,6 +1371,7 @@
       const fail = () => {
         if (stopped) return;
         stopLive();
+        if (backup && !alternate) return tune(index, automatic, true);
         status.textContent = 'Sinal indisponível';
         retry.hidden = false;
       };
@@ -1259,7 +1381,11 @@
         status.textContent = text;
         if (pending) timer = setTimeout(fail, 25000);
       }
-      video.onplaying = () => update('● Ao vivo');
+      video.onplaying = () => {
+        update('● Ao vivo');
+        quality.textContent = video.videoHeight ? video.videoHeight + 'p' : '';
+      };
+      video.onresize = () => { if (!stopped && video.videoHeight) quality.textContent = video.videoHeight + 'p'; };
       video.onwaiting = () => update('Carregando…', true);
       video.onpause = () => update('Pausado');
       video.onerror = fail;
@@ -1279,7 +1405,7 @@
         else if (err.name !== 'AbortError') fail();
       });
     }
-    buttons.forEach((btn,i) => btn.onclick = () => tune(i));
+    filterGuide();
     tune(0, true);
   }
 
