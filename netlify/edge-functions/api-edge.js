@@ -1650,6 +1650,14 @@ export default async (request) => {
           .filter(Boolean);
         await Promise.race([
           Promise.all(coreTasks),
+          new Promise(resolve => {
+            addonResultsState.forEach((entry, i) => {
+              if (entry.addon.id !== 'fenixflix') return;
+              addonTasks[i].then(() => {
+                if (entry.rawStreams?.some(s => s.url && !s.infoHash && !isBadSubServer(s))) resolve(true);
+              }).catch(() => {});
+            });
+          }),
           new Promise((r) => setTimeout(r, 1100))
         ]);
       } else {

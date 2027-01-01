@@ -588,10 +588,6 @@ function ntcProxyFetch(targetUrl, depth = 0) {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const next = new URL(res.headers.location, targetUrl);
-        if (next.protocol === 'https:' && !/(^|\.)ntcstudios\.com\.br$/i.test(next.hostname)) {
-          next.protocol = 'http:';
-          if (next.port === '443') next.port = '';
-        }
         return resolve(ntcProxyFetch(next.toString(), depth + 1));
       }
       const chunks = [];
@@ -649,11 +645,17 @@ exports.handler = async (event) => {
       }
       const resolveLive = /\.m3u8(?:[?#]|$)/i.test(target) && /(^|\.)ntcstudios\.com\.br$/i.test(new URL(target).hostname);
       const liveUrl = resolveLive ? await ntcResolveLive(target) : null;
-      if (resolveLive && !liveUrl) return { statusCode: 503, headers: { ...headers, 'Cache-Control': 'no-store' }, body: 'Live playlist unavailable' };
-      const res = await ntcProxyFetch(liveUrl || target);
+      let res = liveUrl ? await ntcProxyFetch(liveUrl).catch(() => null) : null;
+      // Some channels redirect the TS endpoint to another TS, while their original HLS playlist is live.
+      if (!res || res.status !== 200 || !res.body.toString('utf8').includes('#EXTM3U')) {
+        res = await ntcProxyFetch(target);
+      }
       const ct = String(res.headers['content-type'] || '');
       const isM3u8 = /mpegurl/i.test(ct) || /\.m3u8(?:[?#]|$)/i.test(target);
       if (isM3u8) {
+        if (res.status !== 200 || !/^#EXTM3U/m.test(res.body.toString('utf8'))) {
+          return { statusCode: 502, headers: { ...headers, 'Cache-Control': 'no-store' }, body: 'Invalid playlist' };
+        }
         const playlist = res;
         const baseUrl = res.finalUrl || liveUrl || target;
         const text = playlist.body.toString('utf8').split(/\r?\n/).map((line) => {

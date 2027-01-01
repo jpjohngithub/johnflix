@@ -1488,10 +1488,16 @@
         const { streams } = await r.json();
         if (token !== generation || abort.signal.aborted) return;
         const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
-        const stream = valid.find(x => /\.m3u8(?:[?#]|$)/i.test(x.url)) || valid[0];
-        if (!stream) throw new Error();
-        const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(stream.url);
-        playVideo(playUrl, name, false, attempt, () => playNTC(entry, attempt + 1), true);
+        const urls = [...new Set(valid.map(x => x.url).filter(url => /\.m3u8(?:[?#]|$)/i.test(url)))];
+        if (!urls.length) throw new Error();
+        const connect = index => {
+          if (token !== generation) return;
+          const playUrl = '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(urls[index]);
+          const next = index + 1 < urls.length ? () => connect(index + 1)
+            : !attempt && urls.length === 1 ? () => playNTC(entry, 1) : null;
+          playVideo(playUrl, name, false, index, next, true);
+        };
+        connect(0);
       } catch {
         if (abort.signal.aborted || token !== generation) return;
         if (attempt < 1) return playNTC(entry, 1);
@@ -1711,9 +1717,9 @@
         if (stopped) return;
         const muted = video.muted;
         stopLive();
-        if (!attempt && (!isNTC || !recorded)) {
+        if (reconnectChannel && (isNTC ? !recorded : !attempt)) {
           status.textContent = 'Reconectando…';
-          reconnect = setTimeout(() => reconnectChannel(muted), 1200);
+          reconnect = setTimeout(() => reconnectChannel(muted), isNTC ? 100 : 1200);
           stopLive = () => { clearTimeout(reconnect); stopLive = null; };
           return;
         }
@@ -3044,6 +3050,18 @@
     const card = document.createElement('article');
     card.className = 'media-card';
     card.dataset.id = item.id;
+    if (/^tt\d+$/.test(item.id) && ['movie', 'series'].includes(item.type) && !navigator.connection?.saveData) {
+      let intent;
+      const warm = () => {
+        if (state.isVaultMode) return;
+        const id = item.type === 'series' ? `${item.id}:${item.season || 1}:${item.episode || 1}` : item.id;
+        playerLibrary(hlsUrl);
+        prefetchStreams(item.type, id, item, { fast: true }).catch(() => {});
+      };
+      card.addEventListener('pointerenter', () => { intent = setTimeout(warm, 250); });
+      card.addEventListener('pointerleave', () => clearTimeout(intent));
+      card.addEventListener('pointerdown', warm, { passive: true });
+    }
     if (opts.isContinueWatching) card.classList.add('resume');
     if (opts.isMyListDrag || opts.isPlaylistDrag) {
       card.draggable = true;
@@ -3556,9 +3574,6 @@
     stopModalTrailer();
     const seq = state.detailsSeq = (state.detailsSeq || 0) + 1;
     playerLibrary(hlsUrl);
-    if (item && item.type === 'movie' && /^tt\d+/.test(String(item.id || ''))) {
-      try { prefetchStreams('movie', item.id, item, { fast: true }).catch(() => {}); } catch (e) {}
-    }
     state.currentItem = item;
     state.currentSeason = Number(customSeason || item.season || 1);
     state.currentEpisode = Number(customEp || item.episode || 1);
@@ -3844,8 +3859,8 @@
       const data = await (async () => {
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const d = await prefetchStreams(type, targetId, item, { fast: wantAutoPlay });
-            if (Array.isArray(d?.streams) && d.streams.length > 0) return d;
+            const d = await prefetchStreams(type, targetId, item, { fast: wantAutoPlay || type === 'movie' || type === 'series' });
+            if (Array.isArray(d?.streams) && (d.streams.length > 0 || d.hasPending)) return d;
             if (attempt === 2) return d;
           } catch (e) {
             if (attempt === 2) throw e;
@@ -4856,6 +4871,9 @@
         .flatMap(x => [x.name, x.title, x.originalTitle, x.originalName, x.altName,
           ...(Array.isArray(x.altNames) ? x.altNames : [])]).map(normalize).filter(Boolean);
       const title = stream.rawTitle || stream.releaseTitle || '';
+      const imdb = String(item.imdb_id || item.imdbId || item.id || '').match(/\btt\d{7,10}\b/i)?.[0]?.toLowerCase();
+      const sourceIds = rawText.match(/tt\d{7,10}(?!\d)/g) || [];
+      if (imdb && sourceIds.some(id => id !== imdb)) return false;
       const first = normalize(title.split(/[\u2022\n]/)[0]);
       const match = aliases.some(alias => {
         if (first === alias) return true;
@@ -4871,8 +4889,15 @@
       } else {
         if (episodes.length) return false;
         const year = parseInt(item.year || item.releaseInfo || meta.year, 10);
-        const release = first.match(/ (19\d\d|20\d\d)\b/);
-        if (release && Number.isFinite(year) && Number(release[1]) !== year && !aliases.includes(first)) return false;
+        // Read release years only after the matched title, so titles like 1917 remain intact.
+        const alias = aliases.filter(a => first === a || first.startsWith(a + ' '))
+          .sort((a, b) => b.length - a.length)[0];
+        const release = first.slice(alias.length).trim().match(/^(19\d\d|20\d\d)\b/)
+          || title.match(/[\u2022\n]\s*\(?(19\d\d|20\d\d)\)?(?:\s|$)/);
+        if (Number.isFinite(year)) {
+          if (release && Number(release[1]) !== year) return false;
+          if (!release && imdb && !sourceIds.includes(imdb)) return false;
+        }
       }
     }
 
