@@ -1588,6 +1588,7 @@ export default async (request) => {
           entry.done = true;
           return;
         }
+        const startedAt = Date.now();
         try {
           const data = await fetchJson(`${addon.baseUrl}/stream/${type}/${encodedId}.json`, timeoutLimit);
           entry.rawStreams = Array.isArray(data?.streams) ? data.streams : [];
