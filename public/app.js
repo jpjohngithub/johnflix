@@ -1502,12 +1502,14 @@
       buttons.forEach(btn => btn.setAttribute('aria-pressed', 'false'));
       ntcList.querySelectorAll('button[data-ntc]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.ntc === id)));
       const abort = new AbortController();
-      stopLive = () => { abort.abort(); stopLive = null; };
+      const deadline = setTimeout(() => abort.abort(), 8500);
+      stopLive = () => { clearTimeout(deadline); abort.abort(); stopLive = null; };
       try {
         const apiUrl = 'https://ntcstudios.com.br/ntctv/stream/tv/' + encodeURIComponent(id) + '.json';
         const r = await fetch(attempt ? '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(apiUrl) : apiUrl,
-          { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8500)]) });
+          { signal: abort.signal });
         const { streams } = await r.json();
+        clearTimeout(deadline);
         if (token !== generation || abort.signal.aborted) return;
         const valid = (streams || []).filter(x => x && /^https?:\/\//i.test(x.url));
         const urls = [...new Set(valid.map(x => x.url).filter(url => /\.m3u8(?:[?#]|$)/i.test(url)))];
@@ -1520,12 +1522,13 @@
             ? rawUrl
             : '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(rawUrl);
           const next = index + 1 < urls.length ? () => connect(index + 1)
-            : !attempt && urls.length === 1 ? () => playNTC(entry, 1) : null;
+            : attempt < 2 ? () => playNTC(entry, attempt + 1) : null;
           playVideo(playUrl, name, false, index, next, true);
         };
         connect(0);
       } catch {
-        if (abort.signal.aborted || token !== generation) return;
+        clearTimeout(deadline);
+        if (token !== generation) return;
         if (attempt < 1) return playNTC(entry, 1);
         status.textContent = 'Sinal indisponível';
         failure.hidden = false;
@@ -1743,7 +1746,7 @@
         if (stopped) return;
         const muted = video.muted;
         stopLive();
-        if (reconnectChannel && (isNTC ? !recorded : !attempt)) {
+        if (reconnectChannel && (isNTC || !attempt)) {
           status.textContent = 'Reconectando…';
           reconnect = setTimeout(() => reconnectChannel(muted), isNTC ? 100 : 1200);
           stopLive = () => { clearTimeout(reconnect); stopLive = null; };
@@ -1808,7 +1811,7 @@
           video.src = hlsSourceUrl;
         } else {
         hls = new Hls({
-          liveSyncDurationCount: isNTC ? 5 : 3,
+          liveSyncDurationCount: 3,
           backBufferLength: 30, maxBufferLength: 45, maxMaxBufferLength: 90,
           maxBufferHole: 0.2, maxLiveSyncPlaybackRate: 1,
           startFragPrefetch: true, manifestLoadingTimeOut: 10000,

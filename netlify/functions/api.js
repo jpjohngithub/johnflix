@@ -657,6 +657,7 @@ function ntcProxyFetch(targetUrl, depth = 0) {
   });
 }
 
+exports.ntcProxyFetch = ntcProxyFetch;
 exports.handler = async (event) => {
   const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -704,7 +705,11 @@ exports.handler = async (event) => {
           const trimmed = line.trim();
           if (!trimmed || trimmed.startsWith('#')) return line;
           const abs = new URL(trimmed, baseUrl).toString();
-          return `/.netlify/functions/api/ntc-proxy?url=${encodeURIComponent(abs)}`;
+          const segment = new URL(abs);
+          if (bodyText.includes('#EXTINF:') && ['209.131.122.117', '208.115.193.199'].includes(segment.host) && segment.protocol === 'https:' && /^\/[a-z0-9]{3}\/[^/]+$/i.test(segment.pathname)) {
+            return '/.netlify/functions/ntc-segment?url=' + encodeURIComponent(abs);
+          }
+          return '/.netlify/functions/api/ntc-proxy?url=' + encodeURIComponent(abs);
         }).join('\n');
         return {
           statusCode: res.status,
